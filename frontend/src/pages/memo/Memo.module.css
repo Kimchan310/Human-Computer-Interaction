@@ -1,4 +1,4 @@
-/* 경험 메모 (SPEC 6장). 값은 design/matbo-design/screens/memo.html, memo-keyword-selected.html, memo-editing.html 그대로 */
+/* 경험 메모 (SPEC 6장). 값은 design/screens/memo.html, memo-keyword-selected.html, memo-editing.html 그대로 */
 .main {
   flex: 1; min-height: 0; width: 100%; max-width: 1200px; margin: 0 auto; padding: 20px 32px 24px;
   display: flex; flex-direction: column; gap: 14px;

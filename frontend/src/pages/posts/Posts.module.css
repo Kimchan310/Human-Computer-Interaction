@@ -1,4 +1,4 @@
-/* 내 글 (SPEC 7장). 값은 design/matbo-design/screens/posts.html, posts-empty.html 그대로 */
+/* 내 글 (SPEC 7장). 값은 design/screens/posts.html, posts-empty.html 그대로 */
 .scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 26px; }
 .head { display: flex; justify-content: space-between; align-items: baseline; }

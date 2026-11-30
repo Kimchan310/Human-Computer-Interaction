@@ -1,4 +1,4 @@
-/* 홈 (SPEC 4장). 값은 design/matbo-design/screens/home.html 그대로 */
+/* 홈 (SPEC 4장). 값은 design/screens/home.html 그대로 */
 .main {
   flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 1200px; margin: 0 auto;
   padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 16px;

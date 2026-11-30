@@ -1,4 +1,4 @@
-/* 디자인 토큰: SPEC 1장 색, 글꼴. 값은 design/matbo-design/screens/ HTML과 같다. */
+/* 디자인 토큰: SPEC 1장 색, 글꼴. 값은 design/screens/ HTML과 같다. */
 :root {
   --sage: #d6dec3;          /* 앱 바탕 */
   --sage-point: #acbb98;    /* 로고 칸, 보조 테두리, 진행 막대 */

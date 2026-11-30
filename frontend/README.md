@@ -1,6 +1,6 @@
 # MATBO 맛보 — 새 화면 (frontend)
 
-`design/matbo-design/SPEC.md`와 시안(`design/matbo-design/screens/`)대로 만드는 화면입니다.
+`design/SPEC.md`와 시안(`design/screens/`)대로 만드는 화면입니다.
 React + Vite + TypeScript, 라우팅은 react-router, 스타일은 CSS Modules입니다.
 백엔드(`server/`)는 계정 API 4개(비밀번호 바꾸기, 탈퇴, 블로그 바꾸기, 말투 고치기)와 메모 수정 API만 더했고 나머지는 그대로 씁니다.
 
@@ -45,7 +45,7 @@ src/
 
 ## 화면
 
-시안(`design/matbo-design/screens/`)의 모든 화면이 있어요. 시안 속 예시 글·메모는 넣지 않고 실제 데이터만 보여 줘요.
+시안(`design/screens/`)의 모든 화면이 있어요. 시안 속 예시 글·메모는 넣지 않고 실제 데이터만 보여 줘요.
 
 | 화면 | 주소 | 비고 |
 |---|---|---|

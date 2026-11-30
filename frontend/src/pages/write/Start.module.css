@@ -1,4 +1,4 @@
-/* 값은 design/matbo-design/screens/write-start.html 그대로 */
+/* 값은 design/screens/write-start.html 그대로 */
 .main {
   flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 1120px; margin: 0 auto;
   padding: 40px 40px 72px; display: flex; flex-direction: column; justify-content: center; gap: 28px;

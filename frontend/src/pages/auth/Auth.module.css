@@ -1,4 +1,4 @@
-/* 로그인 · 회원가입 (SPEC 3장). 값은 design/matbo-design/screens/login.html, signup.html 그대로 */
+/* 로그인 · 회원가입 (SPEC 3장). 값은 design/screens/login.html, signup.html 그대로 */
 .page {
   min-height: 100vh; background: var(--sage); position: relative;
   display: flex; flex-direction: column; align-items: center; padding: 40px 24px; overflow-y: auto;

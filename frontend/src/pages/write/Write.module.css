@@ -1,4 +1,4 @@
-/* 글쓰기 화면 (SPEC 5-1). 값은 design/matbo-design/screens/write-1-1.html, write-2-2-chat.html 그대로 */
+/* 글쓰기 화면 (SPEC 5-1). 값은 design/screens/write-1-1.html, write-2-2-chat.html 그대로 */
 
 .main { flex: 1; min-height: 0; display: flex; padding: 16px 20px 20px; }
 .center { flex: 1; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px; font-size: 14px; color: var(--text-sub); }
