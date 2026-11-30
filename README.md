@@ -4,7 +4,8 @@
 ## 폴더 구조
 
 ```
-front/      UI (정적 웹앱, `npm run dev`)
+frontend/   UI (React + Vite, `npm run dev`)
+design/     화면 설계 (matbo-design/SPEC.md, 시안 HTML)
 server/     대화 API + RAG 질문 루프 (FastAPI, gpt-5.6-luna + deepseek-v4-flash)
 rag/        블로그 DB 벡터 검색 (임베딩, 인덱스 생성, 검색)
 prompts/    작성 AI 프롬프트, 질문 루프 Step별 프롬프트
@@ -25,7 +26,7 @@ docs/       보고서
 | 작성 AI 말투·질문 원칙 (공감 + 꼬리질문 하나, + 버튼 질문 이유) | `prompts/writing_ai.md` |
 | 경험이 없다고 하면 주제 추천 버튼 (추천 기능은 아직 없음) | `prompts/question_loop/step1_query.md` |
 | RAG 꼬리질문 · 넘어가기 · 더 쓰러 가기 | `server/question_loop.py` |
-| 답마다 '글에 반영하기' / '반영 없이 넘어가기' | `server/question_loop.py`, `front/app.js` |
+| 답마다 '글에 반영하기' / '반영 없이 넘어가기' | `server/question_loop.py`, `frontend/src/pages/write/useWriteSession.ts` |
 | 실시간 글 (문체 few-shot, 사용자가 고친 문단은 잠금) → 질문이 끝나면 최종 완성 | `server/draft_writer.py`, `prompts/draft.md`, `prompts/draft_final.md` |
 | 들어가야 할 내용 % / 차별성 있는 내용 % | `server/metrics.py`, `prompts/metrics.md` |
 | 공통 DB (다른 블로거 글) | `db/`, `rag/` |
@@ -73,5 +74,5 @@ uvicorn server.app:app --reload --port 8000
 python -m pytest tests                    # 테스트
 ```
 
-API 키·벡터 DB 없이 화면을 돌려 보려면 `DEMO_MODE=1 uvicorn server.app:app --port 8000` (가짜 LLM). 화면 실행은 `front/README.md`.
+API 키·벡터 DB 없이 화면을 돌려 보려면 `DEMO_MODE=1 uvicorn server.app:app --port 8000` (가짜 LLM). 화면 실행은 `frontend/README.md`.
 API 목록은 `server/app.py` 맨 위 주석에 있습니다.

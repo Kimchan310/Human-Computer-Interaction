@@ -11,8 +11,12 @@
 
 주요 API (로그인 후 Authorization: Bearer <token>)
     POST /api/auth/signup | login | demo | logout,  GET /api/me
+    POST /api/me/password  {current_password, new_password}   비밀번호 바꾸기
+    PUT  /api/me/blog      {blog_url, blog_name?}             블로그 바꾸기 (말투 다시 분석)
+    DELETE /api/me         {password}                         탈퇴 (모든 데이터 삭제)
     GET  /api/profile,  POST /api/profile/refresh            문체 프로필 ('RE')
-    GET/POST /api/memos,  DELETE /api/memos/{id}
+    PUT  /api/profile/features  {tone, habits, ...}          말투 직접 고치기 (보낸 항목만)
+    GET/POST /api/memos,  PUT/DELETE /api/memos/{id}   (PUT {text}: 메모 고치기, 처음 쓴 날은 그대로)
     GET/POST /api/sessions                                    작성 세션 목록 / 새 글 (memo_id로 메모에서 시작)
     GET  /api/sessions/{id}
     POST /api/sessions/{id}/messages   {message, stop, skip, include}  답변 → 다음 질문 (include=false: 반영 없이 넘어가기)
@@ -177,6 +181,64 @@ def me(user: dict = Depends(current_user)):
             "demo_mode": DEMO_MODE}
 
 
+# ================================================================ 계정 설정
+# 비밀번호가 틀리면 401이 아니라 400으로 답한다 (401은 화면에서 '로그인 풀림'으로 처리하기 때문).
+def _not_shared_demo(user: dict):
+    if user.get("is_demo"):
+        raise HTTPException(403, "함께 쓰는 데모 계정은 바꿀 수 없어요.")
+
+
+class PasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class BlogRequest(BaseModel):
+    blog_url: str
+    blog_name: Optional[str] = None
+
+
+class DeleteAccountRequest(BaseModel):
+    password: str
+
+
+@app.post("/api/me/password")
+def change_password(req: PasswordRequest, user: dict = Depends(current_user)):
+    _not_shared_demo(user)
+    if len(req.new_password) < 8:
+        raise HTTPException(400, "비밀번호는 8자 이상이어야 해요.")
+    try:
+        storage.change_password(user["id"], req.current_password, req.new_password, keep_token=user["token"])
+    except storage.AuthError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.put("/api/me/blog")
+def change_blog(req: BlogRequest, tasks: BackgroundTasks, user: dict = Depends(current_user)):
+    """블로그 주소를 바꾸고 새 블로그로 말투를 다시 분석한다."""
+    _not_shared_demo(user)
+    url = req.blog_url.strip()
+    if not BLOG_URL.match(url):
+        raise HTTPException(400, "네이버 블로그 메인화면 링크를 정확히 입력해주세요.")
+    latest = storage.latest_profile(user["id"])
+    if latest and latest["status"] == "building":
+        raise HTTPException(409, "말투를 분석하는 중이에요. 끝난 뒤에 바꿔 주세요.")
+    blog_name = (req.blog_name or "").strip() or url.rstrip("/").rsplit("/", 1)[-1]
+    updated = storage.update_blog(user["id"], blog_name, url)
+    return {"user": updated, "profile": _start_profile(updated, tasks)}
+
+
+@app.delete("/api/me")
+def delete_account(req: DeleteAccountRequest, user: dict = Depends(current_user)):
+    _not_shared_demo(user)
+    try:
+        storage.delete_user(user["id"], req.password)
+    except storage.AuthError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
 # ================================================================ 문체 프로필
 @app.get("/api/profile")
 def get_profile(user: dict = Depends(current_user)):
@@ -189,6 +251,37 @@ def refresh_profile(tasks: BackgroundTasks, user: dict = Depends(current_user)):
     if latest and latest["status"] == "building":
         return {"profile": latest}
     return {"profile": _start_profile(user, tasks)}
+
+
+class ToneEditRequest(BaseModel):
+    """사용자가 고친 말투. 보낸 항목만 바꾼다 (style_profile.py SCHEMA_PROFILE의 features와 같은 이름)."""
+    summary: Optional[str] = None
+    tone: Optional[str] = None
+    sentence_endings: Optional[List[str]] = None
+    sentence_length: Optional[str] = None
+    emoji_and_symbols: Optional[str] = None
+    formatting: Optional[str] = None
+    structure: Optional[str] = None
+    habits: Optional[List[str]] = None
+
+
+@app.put("/api/profile/features")
+def edit_profile_features(req: ToneEditRequest, user: dict = Depends(current_user)):
+    """말투 직접 고치기. 다음 글 반영부터 고친 말투로 쓴다. '다시 분석'하면 새 분석으로 바뀐다."""
+    _not_shared_demo(user)
+    changes = {}
+    for key, value in req.model_dump(exclude_none=True).items():
+        if isinstance(value, list):
+            value = [v.strip()[:100] for v in value if v.strip()][:10]
+        else:
+            value = value.strip()[:500]
+        changes[key] = value
+    if not changes:
+        raise HTTPException(400, "바꿀 내용이 없어요.")
+    profile = storage.update_profile_features(user["id"], changes)
+    if profile is None:
+        raise HTTPException(409, "아직 분석한 말투가 없어요. 먼저 분석해 주세요.")
+    return {"profile": profile}
 
 
 # ================================================================ 메모
@@ -207,6 +300,17 @@ def add_memo(req: MemoRequest, user: dict = Depends(current_user)):
     if not text:
         raise HTTPException(400, "메모 내용을 입력해주세요.")
     return {"memo": storage.add_memo(user["id"], text[:2000])}
+
+
+@app.put("/api/memos/{memo_id}")
+def edit_memo(memo_id: str, req: MemoRequest, user: dict = Depends(current_user)):
+    text = req.text.strip()
+    if not text:
+        raise HTTPException(400, "메모 내용을 입력해주세요.")
+    memo = storage.update_memo(user["id"], memo_id, text[:2000])
+    if memo is None:
+        raise HTTPException(404, "메모를 찾을 수 없어요.")
+    return {"memo": memo}
 
 
 @app.delete("/api/memos/{memo_id}")

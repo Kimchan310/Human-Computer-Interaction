@@ -1,0 +1,46 @@
+/* 디자인 토큰: SPEC 1장 색, 글꼴. 값은 design/matbo-design/screens/ HTML과 같다. */
+:root {
+  --sage: #d6dec3;          /* 앱 바탕 */
+  --sage-point: #acbb98;    /* 로고 칸, 보조 테두리, 진행 막대 */
+  --charcoal: #2e322b;      /* 주요 버튼, 본문 글자 */
+  --white: #ffffff;
+  --green-light: #eef2e8;   /* 내 말풍선, 선택된 항목 */
+  --green-faint: #f4f7ee;   /* 결과 카드, 인용 박스 */
+  --question-bg: #f8faf5;   /* 질문 카드, 인용 박스 */
+  --text-sub: #5e6459;
+  --text-sub2: #6b7066;
+  --text-muted: #8a9183;
+  --label: #4f5c45;         /* "맛보" 이름, 상태 문구 */
+  --dot: #7c8a6b;
+  --line: #c9d3b4;
+  --line2: #dde3d4;
+  --line3: #e3e8dc;
+  --input-line: #d3dbc9;
+  --mine: #e3ebd3;          /* 나만의 이야기 형광펜 */
+  --title-placeholder: #b5bda9;
+  --error: #b3261e;
+
+  --font-ui: 'Noto Sans KR', system-ui, sans-serif;
+  --font-blog: 'Nanum Gothic', 'Noto Sans KR', sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { margin: 0; height: 100%; }
+
+body {
+  min-width: 1280px;
+  background: var(--sage);
+  color: var(--charcoal);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--charcoal); text-decoration: none; }
+button, input, textarea { font-family: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+:focus-visible { outline: 2px solid var(--charcoal); outline-offset: 2px; }
+
+@keyframes spin { to { transform: rotate(360deg); } }

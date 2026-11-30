@@ -1,0 +1,72 @@
+/* 로그인 · 회원가입 (SPEC 3장). 값은 design/matbo-design/screens/login.html, signup.html 그대로 */
+.page {
+  min-height: 100vh; background: var(--sage); position: relative;
+  display: flex; flex-direction: column; align-items: center; padding: 40px 24px; overflow-y: auto;
+}
+.lang { position: absolute; top: 28px; right: 36px; font-size: 13px; color: #3f4639; display: flex; gap: 8px; align-items: center; }
+.lang button { border: 0; background: none; padding: 0; font-size: 13px; color: var(--text-sub); }
+.lang .langOn { color: var(--charcoal); font-weight: 700; }
+.lang i { font-style: normal; color: var(--text-muted); }
+
+.brand { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: 0.01em; }
+.brandLink { composes: brand; margin-top: 16px; font-weight: 800; }
+.hero { margin: 16px 0 0; font-size: 30px; line-height: 1.38; font-weight: 800; text-align: center; letter-spacing: -0.01em; }
+.heroSub { margin: 12px 0 0; font-size: 14px; line-height: 1.6; color: var(--text-sub); text-align: center; }
+
+.bubbles { width: 500px; margin-top: 24px; display: flex; flex-direction: column; gap: 10px; }
+.bubble {
+  width: 446px; background: var(--white); border-radius: 10px; padding: 13px 18px;
+  display: flex; gap: 18px; font-size: 13px;
+}
+.bubble span { color: #3f4639; }
+.bubbleBot { composes: bubble; align-self: flex-start; }
+.bubbleMe { composes: bubble; align-self: flex-end; background: var(--green-light); }
+
+.card {
+  width: 410px; margin-top: 28px; background: var(--white); border-radius: 18px; padding: 28px 38px 22px;
+  display: flex; flex-direction: column;
+}
+.cardTitle { margin: 0 0 16px; font-size: 20px; font-weight: 700; }
+.label { font-size: 13px; color: #3f4639; margin-bottom: 8px; }
+.labelGap { composes: label; margin-top: 12px; }
+.input {
+  height: 44px; border: 1px solid var(--line2); border-radius: 8px; padding: 0 14px; font-size: 14px; width: 100%;
+}
+.inputError { composes: input; border-color: var(--error); }
+.fieldError { margin: 6px 0 0; font-size: 12px; color: var(--error); }
+.primary {
+  margin-top: 16px; height: 48px; border: 0; border-radius: 8px; background: var(--charcoal); color: var(--white);
+  font-size: 15px; font-weight: 700;
+}
+.primary:disabled { opacity: 0.35; }
+.switch { margin: 14px 0 0; text-align: center; font-size: 13px; color: var(--text-sub); }
+.switch a { font-weight: 700; }
+.or { display: flex; align-items: center; gap: 12px; margin: 12px 0 14px; font-size: 12px; color: var(--text-muted); }
+.or span { flex: 1; height: 1px; background: var(--line3); }
+.guest {
+  height: 48px; border: 1px solid var(--sage-point); border-radius: 8px; background: var(--green-faint);
+  font-size: 15px; font-weight: 700; width: 100%;
+}
+.guest:hover:not(:disabled) { border-color: var(--charcoal); }
+.guestNote { margin: 10px 0 0; text-align: center; font-size: 12px; color: var(--text-sub); }
+.formError { margin: 12px 0 0; font-size: 13px; color: var(--error); text-align: center; }
+
+/* 회원가입 */
+.signupWrap { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 0; }
+.signupCard {
+  width: 100%; max-width: 360px; background: var(--white); border-radius: 16px; padding: 28px 30px 24px;
+  display: flex; flex-direction: column; gap: 16px;
+}
+.signupTitle { margin: 0; font-size: 18px; font-weight: 800; }
+.form { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: 13px; }
+.field .input { border-color: var(--input-line); }
+.blog { display: flex; align-items: center; height: 44px; border: 1px solid var(--input-line); border-radius: 8px; overflow: hidden; }
+.blog span { padding: 0 4px 0 12px; font-size: 13px; color: var(--text-muted); white-space: nowrap; }
+.blog input { flex: 1; min-width: 0; height: 100%; padding: 0 12px 0 0; border: 0; font-size: 14px; outline: none; }
+.agree { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #3f4639; cursor: pointer; }
+.agree input { width: 16px; height: 16px; margin: 0; accent-color: var(--charcoal); }
+.signupBtn { composes: primary; height: 44px; margin-top: 4px; }
+.switchSmall { margin: 0; text-align: center; font-size: 13px; color: var(--text-sub); }
+.switchSmall a { font-weight: 700; }

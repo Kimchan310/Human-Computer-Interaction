@@ -1,0 +1,33 @@
+import { request } from './client';
+import type { BackendBlock, SessionState, SessionSummary } from './types';
+
+type Slow = { onSlow?: () => void; onVerySlow?: () => void };
+type StateResponse = { state: SessionState };
+type ReplyResponse = { reply: string; state: SessionState };
+
+export type MessageBody = { message?: string; stop?: boolean; skip?: boolean; include?: boolean };
+
+export const listSessions = () => request<{ sessions: SessionSummary[] }>('/api/sessions');
+
+export const getSession = (id: string) => request<StateResponse>(`/api/sessions/${id}`);
+
+export const createSession = (memoId: string | null, o: Slow = {}) =>
+  request<ReplyResponse>('/api/sessions', { method: 'POST', body: { memo_id: memoId }, llm: !!memoId, ...o });
+
+export const sendMessage = (id: string, body: MessageBody, o: Slow = {}) =>
+  request<ReplyResponse>(`/api/sessions/${id}/messages`, { method: 'POST', body, llm: true, ...o });
+
+export const writeDraft = (id: string, o: Slow = {}) =>
+  request<StateResponse>(`/api/sessions/${id}/draft`, { method: 'POST', llm: true, ...o });
+
+export const continueSession = (id: string, o: Slow = {}) =>
+  request<ReplyResponse>(`/api/sessions/${id}/continue`, { method: 'POST', llm: true, ...o });
+
+export const computeMetrics = (id: string, o: Slow = {}) =>
+  request<StateResponse>(`/api/sessions/${id}/metrics`, { method: 'POST', llm: true, ...o });
+
+export type ArticleBody = { title: string; title_locked: boolean; blocks: BackendBlock[] };
+
+/** 사용자가 고친 글 저장. 빠진 문단은 서버가 '사용자가 지운 문단'으로 기록해 다시 쓰지 않는다. */
+export const putArticle = (id: string, article: ArticleBody) =>
+  request<StateResponse>(`/api/sessions/${id}/article`, { method: 'PUT', body: article });

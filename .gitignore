@@ -12,10 +12,16 @@ db/raw/*
 !db/raw/.gitkeep
 rag/index/*
 !rag/index/.gitkeep
+db/processed/*
+!db/processed/.gitkeep
+db/crawler/monthly_posts/
 
 # OS / Node
 .DS_Store
 node_modules/
+
+# 개인 도구 설정 (Claude Code 등)
+.claude/
 
 # 개인 DB (사용자 계정·글·메모)
 server/data/*

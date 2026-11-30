@@ -60,7 +60,8 @@ CREATE TABLE IF NOT EXISTS memos (
     id TEXT PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id),
     text TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    updated_at TEXT                    -- 메모를 고친 날 (고친 적 없으면 NULL)
 );
 CREATE TABLE IF NOT EXISTS writing_sessions (
     id TEXT PRIMARY KEY,
@@ -93,6 +94,9 @@ def init_db():
     with connect() as c:
         c.execute("PRAGMA journal_mode = WAL")
         c.executescript(SCHEMA)
+        # 예전 DB에는 memos.updated_at이 없다. 있는 메모는 그대로 두고 칸만 더한다.
+        if "updated_at" not in {r["name"] for r in c.execute("PRAGMA table_info(memos)")}:
+            c.execute("ALTER TABLE memos ADD COLUMN updated_at TEXT")
 
 
 # ---------------------------------------------------------------- 사용자 / 로그인
@@ -164,6 +168,39 @@ def revoke_token(token: str):
         c.execute("DELETE FROM auth_tokens WHERE token = ?", (token,))
 
 
+def _verify_password(c, user_id: int, password: str):
+    row = c.execute("SELECT password_hash, salt FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row is None or not hmac.compare_digest(_hash_password(password, row["salt"]), row["password_hash"]):
+        raise AuthError("현재 비밀번호가 맞지 않아요.")
+
+
+def change_password(user_id: int, current: str, new: str, keep_token: str):
+    """현재 비밀번호를 확인하고 바꾼다. 지금 쓰는 토큰만 남기고 다른 기기의 로그인은 끊는다."""
+    salt = secrets.token_hex(16)
+    with connect() as c:
+        _verify_password(c, user_id, current)
+        c.execute("UPDATE users SET password_hash = ?, salt = ? WHERE id = ?",
+                  (_hash_password(new, salt), salt, user_id))
+        c.execute("DELETE FROM auth_tokens WHERE user_id = ? AND token != ?", (user_id, keep_token))
+
+
+def update_blog(user_id: int, blog_name: str, blog_url: str) -> dict:
+    """블로그 주소를 바꾼다. 예전 블로그에서 가져온 글은 지운다 (말투는 새로 분석)."""
+    with connect() as c:
+        c.execute("UPDATE users SET blog_name = ?, blog_url = ? WHERE id = ?", (blog_name, blog_url, user_id))
+        c.execute("DELETE FROM user_posts WHERE user_id = ?", (user_id,))
+        return get_user(user_id, c)
+
+
+def delete_user(user_id: int, password: str):
+    """비밀번호를 확인하고 계정과 그 사용자의 모든 데이터를 지운다."""
+    with connect() as c:
+        _verify_password(c, user_id, password)
+        for table in ("writing_sessions", "memos", "user_posts", "style_profiles", "auth_tokens"):
+            c.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+        c.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
+
 # ---------------------------------------------------------------- 문체 프로필 / 내 글
 def start_profile(user_id: int) -> int:
     with connect() as c:
@@ -196,6 +233,18 @@ def latest_profile(user_id: int, ready_only: bool = False) -> dict | None:
             "post_count": row["post_count"], "created_at": row["created_at"]}
 
 
+def update_profile_features(user_id: int, changes: dict) -> dict | None:
+    """사용자가 직접 고친 말투를 가장 최근 분석(ready)에 덮어쓴다. 분석이 없으면 None."""
+    latest = latest_profile(user_id, ready_only=True)
+    if latest is None:
+        return None
+    features = {**(latest["features"] or {}), **changes}
+    with connect() as c:
+        c.execute("UPDATE style_profiles SET features = ? WHERE id = ?",
+                  (json.dumps(features, ensure_ascii=False), latest["id"]))
+    return latest_profile(user_id)
+
+
 def save_user_posts(user_id: int, posts: list[dict]):
     with connect() as c:
         for p in posts:
@@ -208,20 +257,35 @@ def list_memos(user_id: int) -> list[dict]:
     with connect() as c:
         rows = c.execute("SELECT * FROM memos WHERE user_id = ? ORDER BY created_at DESC, rowid DESC",
                          (user_id,)).fetchall()
-    return [{"id": r["id"], "text": r["text"], "created_at": r["created_at"]} for r in rows]
+    return [_memo(r) for r in rows]
+
+
+def _memo(r) -> dict:
+    return {"id": r["id"], "text": r["text"], "created_at": r["created_at"], "updated_at": r["updated_at"]}
 
 
 def add_memo(user_id: int, text: str) -> dict:
-    memo = {"id": uuid.uuid4().hex, "text": text, "created_at": now()}
+    memo = {"id": uuid.uuid4().hex, "text": text, "created_at": now(), "updated_at": None}
     with connect() as c:
-        c.execute("INSERT INTO memos VALUES (?, ?, ?, ?)", (memo["id"], user_id, text, memo["created_at"]))
+        c.execute("INSERT INTO memos (id, user_id, text, created_at) VALUES (?, ?, ?, ?)",
+                  (memo["id"], user_id, text, memo["created_at"]))
     return memo
 
 
 def get_memo(user_id: int, memo_id: str) -> dict | None:
     with connect() as c:
         r = c.execute("SELECT * FROM memos WHERE id = ? AND user_id = ?", (memo_id, user_id)).fetchone()
-    return {"id": r["id"], "text": r["text"], "created_at": r["created_at"]} if r else None
+    return _memo(r) if r else None
+
+
+def update_memo(user_id: int, memo_id: str, text: str) -> dict | None:
+    """메모 내용만 바꾼다. 처음 쓴 날(created_at)은 그대로 두고 updated_at만 남긴다."""
+    with connect() as c:
+        cur = c.execute("UPDATE memos SET text = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                        (text, now(), memo_id, user_id))
+        if cur.rowcount == 0:
+            return None
+        return _memo(c.execute("SELECT * FROM memos WHERE id = ?", (memo_id,)).fetchone())
 
 
 def delete_memo(user_id: int, memo_id: str):
