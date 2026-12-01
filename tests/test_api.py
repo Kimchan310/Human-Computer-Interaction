@@ -80,3 +80,27 @@ def test_demo_login_and_other_users_data_is_hidden():
     assert client.get(f"/api/sessions/{sid}", headers=auth(t2)).status_code == 404
     memo = client.post("/api/memos", json={"text": "비밀 메모"}, headers=auth(t1)).json()["memo"]
     assert client.post("/api/sessions", json={"memo_id": memo["id"]}, headers=auth(t2)).status_code == 404
+
+
+def test_edit_request_changes_article_and_reasks_question():
+    token = client.post("/api/auth/demo").json()["token"]
+    sid = client.post("/api/sessions", json={}, headers=auth(token)).json()["state"]["session_id"]
+    client.post(f"/api/sessions/{sid}/messages", json={"message": "성수동 카페에 토요일에 갔어요"}, headers=auth(token))
+    client.post(f"/api/sessions/{sid}/messages", json={"message": "조명이 노랗고 따뜻해서 오래 앉아 있었어요"},
+                headers=auth(token))
+    st = client.post(f"/api/sessions/{sid}/draft", headers=auth(token)).json()["state"]
+    before = [b["text"] for b in st["article"]["blocks"]]
+    question = st["current_question"]["question"]
+    assert len(before) >= 2
+
+    r = client.post(f"/api/sessions/{sid}/messages", json={"message": "마지막 문장은 빼줘"}, headers=auth(token)).json()
+    st = r["state"]
+    assert r["edited"] and r["reply"].endswith(question)
+    assert st["conversation"][-2]["kind"] == "request" and not st["draft_stale"]
+    assert [b["text"] for b in st["article"]["blocks"]] == before[:-1]
+    assert before[-1] in st["article"]["deleted_texts"]
+
+    # 일반 답변은 그대로 질문 루프로
+    r = client.post(f"/api/sessions/{sid}/messages", json={"message": "직원분이 친절하게 설명해 주셨어요"},
+                    headers=auth(token)).json()
+    assert "edited" not in r and r["state"]["draft_stale"]

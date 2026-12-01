@@ -14,8 +14,9 @@ def make_docs(n, prefix="doc"):
 class FakeLLM:
     """step 이름별로 미리 정한 응답을 차례로 돌려준다."""
 
-    def __init__(self, tails=None, followups=None, targets=None, experience=None, empathy=""):
+    def __init__(self, tails=None, followups=None, targets=None, experience=None, empathy="", edit_intents=None):
         self.calls = []
+        self.edit_intents = list(edit_intents or [])  # edit_intent 응답 차례: instruction 문자열 또는 None(답변)
         self.experience = list(experience or [])     # step1 has_experience 응답 차례 (없으면 True)
         self.empathy = empathy
         self.tails = list(tails or [])
@@ -43,6 +44,9 @@ class FakeLLM:
         if step == "step5_followup":
             q = self.followups.pop(0) if self.followups else None
             return {"need_followup": q is not None, "question": q, "reason": "r"}
+        if step == "edit_intent":
+            instr = self.edit_intents.pop(0) if self.edit_intents else None
+            return {"is_edit_request": instr is not None, "instruction": instr}
         raise AssertionError(step)
 
     def steps(self):
@@ -273,3 +277,63 @@ def test_not_included_answer_skips_followup_and_draft():
     assert "조명은 그냥 그랬어요 (글에 반영 안 함)" in loop_text   # 질문 루프는 알고 있음 (다시 묻지 않게)
     assert "조명은 그냥 그랬어요" not in draft_text and "Q1" not in draft_text
     assert "성수 카페에 다녀왔어요" in draft_text
+
+
+# ---------------------------------------------------------------- 글 수정 부탁
+def _with_article(s, *texts):
+    from server.state import Block
+    s.article.blocks = [Block(text=t) for t in texts]
+
+
+def test_edit_request_needs_article_and_hint_before_calling_llm():
+    llm = FakeLLM(tails=["Q1"], edit_intents=["카페 이야기를 아래로 옮기기"])
+    loop = QuestionLoop(llm, FakeSearch(make_docs(15)))
+    s, _ = loop.start()
+    assert loop.detect_edit_request(s, "카페 내용 아래로 옮겨줘") is None      # 아직 글이 없음
+    _with_article(s, "카페에 갔어요.")
+    assert loop.detect_edit_request(s, "토요일 오후에 갔어요") is None          # 수정 부탁일 만한 말이 없음
+    assert "edit_intent" not in llm.steps()
+    assert loop.detect_edit_request(s, "카페 내용 아래로 옮겨줘") == "카페 이야기를 아래로 옮기기"
+    assert llm.steps() == ["edit_intent"]
+    assert "카페 내용 아래로 옮겨줘" in llm.calls[-1][2]
+
+
+def test_edit_hint_but_llm_says_answer():
+    llm = FakeLLM(edit_intents=[None])
+    loop = QuestionLoop(llm, FakeSearch(make_docs(15)))
+    s, _ = loop.start()
+    _with_article(s, "카페에 갔어요.")
+    assert loop.detect_edit_request(s, "직원 말투가 친절했어요") is None
+
+
+def test_record_edit_request_reasks_same_question_without_advancing():
+    llm = FakeLLM(tails=["조명은 어땠어요?", "Q2"])
+    loop = QuestionLoop(llm, FakeSearch(make_docs(15)))
+    s, _ = loop.start()
+    loop.handle_user_message(s, "성수동 카페에 다녀왔어요")
+    asked, rounds, calls = len(s.asked_questions), s.round, len(llm.calls)
+
+    reply = loop.record_edit_request(s, "마지막 문장은 빼줘", "마지막 문장 삭제", "마지막 문장을 뺐어요.")
+    assert reply == "마지막 문장을 뺐어요.\n\n조명은 어땠어요?"
+    assert len(s.asked_questions) == asked and s.round == rounds and len(llm.calls) == calls
+    assert s.conversation[-2].kind == "request" and s.material_count() == 1
+    assert s.edit_requests == ["마지막 문장 삭제"]
+    assert s.conversation[-1].reason == s.asked_questions[-1].reason
+    assert "글 수정 부탁" in fmt_conversation(s)
+    assert "마지막 문장은 빼줘" not in fmt_conversation(s, for_draft=True)
+
+    # 다음 답변은 원래 꼬리질문에 대한 답으로 이어진다 (Step 5)
+    loop.handle_user_message(s, "노란 조명이라 따뜻했어요")
+    assert llm.steps()[-2:] == ["step5_followup", "step4_tail_question"]
+
+
+def test_apply_edit_output_keeps_locked_and_records_removed():
+    from server.draft_writer import apply_edit_output
+    from server.state import Article, Block
+    cur = Article(title="t", blocks=[Block(id="a", text="직접 쓴 문단", locked=True),
+                                     Block(id="b", text="카페 이야기"), Block(id="c", text="뺄 문장")])
+    out = {"title": "t", "blocks": [{"id": "b", "text": "카페 이야기"}, {"id": "a", "text": "바뀜"}],
+           "removed_texts": ["뺄 문장"]}
+    new = apply_edit_output(cur, out)
+    assert [b.text for b in new.blocks if b.id == "a"] == ["직접 쓴 문단"]
+    assert "뺄 문장" not in new.plain_text() and new.deleted_texts == ["뺄 문장"]

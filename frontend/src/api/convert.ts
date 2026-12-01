@@ -76,7 +76,7 @@ export function buildTimeline(state: SessionState, extras: Extra[], pending: Pen
         kind: 'user',
         key: `m${i}`,
         text: m.content,
-        tag: m.kind === 'memo' ? t('메모') : m.include ? undefined : t('글에 반영 안 함'),
+        tag: m.kind === 'memo' ? t('메모') : m.kind === 'request' ? t('글 수정 부탁') : m.include ? undefined : t('글에 반영 안 함'),
       });
       lead = undefined;
     } else if (NOTE_PREFIXES.some((p) => m.content.startsWith(p))) {

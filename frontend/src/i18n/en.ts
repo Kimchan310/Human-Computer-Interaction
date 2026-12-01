@@ -173,6 +173,7 @@ export const en: Record<string, string> = {
   "되돌렸어요.": "Undone.",
   "메모": "Note",
   "글에 반영 안 함": "Not added to post",
+  "글 수정 부탁": "Edit request",
   "지금까지 들려준 이야기로 글 전체를 다듬었어요.": "Polished the whole post with everything you've shared.",
   "글을 정리했어요.": "Tidied up the post.",
   "답을 {p} 문단에 반영했어요.": "Added your answer to paragraph {p}.",
