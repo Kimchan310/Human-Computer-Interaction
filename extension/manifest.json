@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Good Navers 내보내기",
+  "version": "1.0.0",
+  "description": "Good Navers의 글과 사진을 네이버 편집기에 입력합니다. 발행은 직접 진행합니다.",
+  "permissions": ["scripting", "storage", "alarms"],
+  "host_permissions": ["https://blog.naver.com/*"],
+  "externally_connectable": { "matches": ["http://localhost/*", "http://127.0.0.1/*"] },
+  "background": { "service_worker": "background.js", "type": "module" }
+}
