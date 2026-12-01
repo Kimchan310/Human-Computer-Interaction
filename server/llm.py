@@ -32,11 +32,13 @@ ROUTES = {
     "step1_query": "fast",
     "step3_aspects": "fast",
     "metrics": "fast",
+    "edit_intent": "fast",
     "step4_tail_question": "writer",
     "step5_followup": "writer",
     "opening_from_memo": "writer",
     "draft": "writer",
     "draft_final": "writer",
+    "edit_request": "writer",
     "style_profile": "writer",
 }
 

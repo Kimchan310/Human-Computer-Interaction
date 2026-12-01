@@ -11,6 +11,9 @@ Step 4에서 더 물을 게 없으면 새 라운드. 종료: 새 글 없음 / �
 - 경험 없음: 첫 라운드의 Step 1이 has_experience=false를 주면 검색하지 않고 주제 추천 안내(needs_topic).
 - AI 질문마다 짧은 공감(empathy)과 + 버튼으로 보는 질문 이유(reason)를 함께 저장한다.
 - '더 쓰러 가기'(reopen): 끝난 세션을 다시 열고, 글에 빠진 항목(priority_targets)부터 묻는다.
+- 글 수정 부탁("○○ 아래로 옮겨줘", "내 말투랑 비슷하게", "○○ 문장은 빼줘"): detect_edit_request로 판단한다.
+  부탁이면 답변으로 쌓지 않고(질문 루프 진행 없음) 글만 고친 뒤 record_edit_request로 같은 질문을 다시 보여 준다.
+  글 고치기는 draft_writer.edit_by_request, 순서는 app.py send_message가 맡는다.
 
 LLM 호출·검색 함수는 생성자로 주입한다 (테스트에서 가짜로 교체 가능).
 """
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
@@ -37,6 +41,10 @@ NO_EXPERIENCE_MESSAGE = ("괜찮아요! 아직 떠오르는 경험이 없다면 
 OPENING_REASON = "어떤 경험을 쓰고 싶으신지 알아야 거기에 꼭 맞는 질문을 드릴 수 있어서요."
 NOT_INCLUDED_MARK = "(글에 반영 안 함)"
 STOP_PHRASES = ("그만", "이제 됐", "됐어요", "충분해", "글 써줘", "글 써 줘", "글 써주세요", "글로 써줘")
+# 글 수정 부탁일 수도 있는 말. 이 말이 있을 때만 LLM(edit_intent)에 물어본다 (모든 답변마다 부르지 않으려고).
+EDIT_HINT = re.compile(
+    r"옮겨|옮기|빼\s?줘|빼\s?주|빼\s?고|지워|지우|삭제|없애|말투|문체|어투|톤|바꿔|바꾸|고쳐|고치|수정|"
+    r"줄여|늘려|합쳐|나눠|위로|아래로|앞으로|뒤로|맨\s?앞|맨\s?뒤|위치|순서|문장|문단|제목|짧게|길게|담백|자연스럽")
 
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 
@@ -66,6 +74,7 @@ SCHEMA_TAIL = _obj({"empathy": {"type": "string"}, "question": _NULLABLE_STR, "t
                     "reason": {"type": "string"}})
 SCHEMA_FOLLOWUP = _obj({"need_followup": {"type": "boolean"}, "empathy": {"type": "string"},
                         "question": _NULLABLE_STR, "reason": _NULLABLE_STR})
+SCHEMA_EDIT_INTENT = _obj({"is_edit_request": {"type": "boolean"}, "instruction": _NULLABLE_STR})
 
 
 class _NoExperience(Exception):
@@ -91,6 +100,8 @@ def fmt_conversation(s: SessionState, for_draft: bool = False) -> str:
     for m in msgs:
         if m.kind == "memo":
             lines.append(f"사용자(미리 적어 둔 메모): {m.content}")
+        elif m.kind == "request":
+            lines.append(f"사용자(답변이 아니라 글 수정 부탁): {m.content}")
         elif m.kind == "skip":
             lines.append("사용자: (이 질문은 넘어갔어요)")
         elif m.role == "user":
@@ -184,6 +195,31 @@ class QuestionLoop:
             s.round_active = True
         q = self._next_tail_question(s)
         return f"{REOPEN_MESSAGE}\n\n{q}" if q != CLOSING_MESSAGE else q
+
+    def detect_edit_request(self, s: SessionState, message: str) -> Optional[str]:
+        """메시지가 질문에 대한 답이 아니라 글 수정 부탁이면, 무엇을 고칠지 정리한 한 문장을 돌려준다. 아니면 None.
+        고칠 글이 없거나 수정 부탁일 만한 말이 없으면 LLM을 부르지 않는다."""
+        message = message.strip()
+        if not message or not s.article.plain_text().strip() or not EDIT_HINT.search(message):
+            return None
+        last_q = next((m.content for m in reversed(s.conversation) if m.role == "assistant"), "")
+        user = f"<last_question>\n{last_q}\n</last_question>\n\n<message>\n{message}\n</message>"
+        r = self.llm("edit_intent", _load("question_loop/edit_intent.md"), user, SCHEMA_EDIT_INTENT)
+        instruction = (r.get("instruction") or "").strip()
+        return (instruction or message) if r.get("is_edit_request") else None
+
+    def record_edit_request(self, s: SessionState, message: str, instruction: str, done: str) -> str:
+        """글 수정 부탁을 대화에 남기고(글 재료 아님), 하던 질문을 다시 보여 준다. 질문 횟수·라운드는 그대로."""
+        s.conversation.append(Message(role="user", content=message.strip(), kind="request", include=False))
+        s.edit_requests.append(instruction)
+        done = done.strip() or "말씀하신 대로 글을 고쳤어요."
+        last = s.asked_questions[-1] if s.asked_questions else None
+        if s.finished or last is None:
+            msg = Message(role="assistant", content=done)
+        else:
+            msg = Message(role="assistant", content=last.question, empathy=done, reason=last.reason)
+        s.conversation.append(msg)
+        return reply_text(msg)
 
     def _no_experience(self, s: SessionState) -> str:
         s.needs_topic = True

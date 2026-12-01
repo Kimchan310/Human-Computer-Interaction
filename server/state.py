@@ -17,7 +17,7 @@ def new_block_id() -> str:
 class Message(BaseModel):
     role: Literal["user", "assistant"]
     content: str
-    kind: Literal["normal", "memo", "skip"] = "normal"     # memo: 메모로 시작, skip: 넘어가기
+    kind: Literal["normal", "memo", "skip", "request"] = "normal"  # memo: 메모로 시작, skip: 넘어가기, request: 글 수정 부탁
     include: bool = True                     # 사용자 답변: False면 '반영 없이 넘어가기' (글에 쓰지 않음)
     empathy: str = ""                        # AI 질문: 질문 앞에 붙는 짧은 공감
     reason: Optional[str] = None             # AI 질문: + 버튼으로 보는 질문 이유
@@ -93,6 +93,7 @@ class SessionState(BaseModel):
     finished: bool = False
     finish_reason: Optional[Literal["no_more_docs", "max_rounds", "user_stop"]] = None
     needs_topic: bool = False                # 사용자가 쓸 경험이 없다고 함 → 주제 추천 버튼
+    edit_requests: List[str] = Field(default_factory=list)   # 대화 중 받은 글 수정 부탁 (글을 다시 쓸 때도 지킴)
 
     # ---- 글 / 지표
     article: Article = Field(default_factory=Article)

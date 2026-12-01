@@ -152,6 +152,28 @@ def fake_complete_json(step: str, system: str, user: str, schema: dict) -> dict:
         title = (answers[0][:18] + " 이야기") if answers else ""
         return {"title": title, "blocks": blocks}
 
+    if step == "edit_intent":
+        message = _between(user, "message").strip()
+        is_edit = bool(re.search(r"옮겨|빼\s?줘|지워|말투|고쳐|바꿔", message)) and not message.endswith(("요.", "어요", "았어요"))
+        return {"is_edit_request": is_edit, "instruction": message if is_edit else None}
+
+    if step == "edit_request":
+        article = json.loads(_between(user, "current_article") or "{}")
+        request = _between(user, "request")
+        blocks = [{"id": b["id"], "text": b["text"]} for b in article.get("blocks", [])]
+        removed = []
+        free = [b for b in article.get("blocks", []) if not b["locked"]]
+        if re.search(r"빼|지워", request) and free:
+            removed = [free[-1]["text"]]
+            blocks = [b for b in blocks if b["id"] != free[-1]["id"]]
+            reply = "말씀하신 부분을 글에서 뺐어요."
+        elif re.search(r"옮겨|아래로|뒤로", request) and len(blocks) > 1:
+            blocks = blocks[1:] + blocks[:1]
+            reply = "첫 문단을 글 아래쪽으로 옮겼어요."
+        else:
+            reply = "데모라서 글은 그대로예요. 실제로는 말씀하신 대로 고쳐요."
+        return {"reply": reply, "title": article.get("title", ""), "blocks": blocks, "removed_texts": removed}
+
     if step == "metrics":
         must = json.loads(_between(user, "must_have") or "[]")
         sentences = [re.sub(r"^\d+\.\s*", "", l) for l in _between(user, "sentences").splitlines() if l.strip()]

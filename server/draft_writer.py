@@ -124,7 +124,50 @@ def write_draft(s: SessionState, profile: Optional[dict], complete_json: Callabl
     user = (
         f"<conversation>\n{fmt_conversation(s, for_draft=True)}\n</conversation>\n\n"
         f"<current_article>\n{json.dumps(current, ensure_ascii=False, indent=1)}\n</current_article>\n\n"
-        f"<deleted_by_user>\n{json.dumps(s.article.deleted_texts, ensure_ascii=False)}\n</deleted_by_user>"
+        f"<deleted_by_user>\n{json.dumps(s.article.deleted_texts, ensure_ascii=False)}\n</deleted_by_user>\n\n"
+        f"<user_requests>\n{json.dumps(s.edit_requests, ensure_ascii=False)}\n</user_requests>"
     )
     system = _load("draft.md") + ("\n\n" + _load("draft_final.md") if final else "") + "\n\n" + style_section(profile)
     return complete_json("draft_final" if final else "draft", system, user, SCHEMA_DRAFT)
+
+
+# ---------------------------------------------------------------- 대화 중 글 수정 부탁
+SCHEMA_EDIT = {
+    "type": "object",
+    "properties": {
+        "reply": {"type": "string"},
+        "title": {"type": "string"},
+        "blocks": SCHEMA_DRAFT["properties"]["blocks"],
+        "removed_texts": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["reply", "title", "blocks", "removed_texts"],
+    "additionalProperties": False,
+}
+
+
+def edit_by_request(s: SessionState, instruction: str, profile: Optional[dict], complete_json: Callable) -> dict:
+    """'○○ 아래로 옮겨줘', '내 말투랑 비슷하게', '○○ 문장은 빼줘' 같은 부탁대로 지금 글을 고친 LLM 출력.
+    병합은 호출하는 쪽에서 최신 글 기준으로 apply_edit_output으로 한다."""
+    from .question_loop import _load
+
+    current = {
+        "title": s.article.title,
+        "title_locked": s.article.title_locked,
+        "blocks": [{"id": b.id, "locked": b.locked, "text": b.text} for b in s.article.blocks],
+    }
+    user = (
+        f"<request>\n{instruction}\n</request>\n\n"
+        f"<current_article>\n{json.dumps(current, ensure_ascii=False, indent=1)}\n</current_article>"
+    )
+    system = _load("edit_request.md") + "\n\n" + style_section(profile)
+    return complete_json("edit_request", system, user, SCHEMA_EDIT)
+
+
+def apply_edit_output(current: Article, output: dict) -> Article:
+    """잠긴 문단·제목은 merge_draft가 지킨다. 부탁으로 뺀 내용은 '사용자가 지운 내용'으로 남겨 다시 쓰지 않게 한다."""
+    merged = merge_draft(current, output)
+    for text in output.get("removed_texts", []):
+        text = (text or "").strip()
+        if text and text not in merged.deleted_texts:
+            merged.deleted_texts.append(text)
+    return merged
