@@ -76,3 +76,9 @@ python -m pytest tests                    # 테스트
 
 API 키·벡터 DB 없이 화면을 돌려 보려면 `DEMO_MODE=1 uvicorn server.app:app --port 8000` (가짜 LLM). 화면 실행은 `frontend/README.md`.
 API 목록은 `server/app.py` 맨 위 주석에 있습니다.
+
+## 네이버 자동·수동 내보내기
+
+작성 완료 화면에 확장 프로그램 자동 입력과 제목/본문·사진 복사를 추가했습니다.
+설치, 환경변수, 이미지 제한사항과 수동 검증 목록은 [extension/README.md](extension/README.md)를 참고하세요.
+최종 발행은 네이버에서 사용자가 직접 진행합니다.

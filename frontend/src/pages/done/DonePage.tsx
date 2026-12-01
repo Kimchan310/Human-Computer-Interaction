@@ -6,10 +6,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { computeMetrics, continueSession, getSession, writeDraft } from '../../api/sessions';
 import type { SessionState } from '../../api/types';
-import { Feature, FeatureBlock } from '../../components/Feature';
+import { FeatureBlock } from '../../components/Feature';
 import { isOn } from '../../features';
 import { useAuth } from '../../lib/auth';
-import { copyForNaver } from '../../lib/copy';
+import { ExportPanel } from '../../components/export/ExportPanel';
+import { buildExport, type PhotoPlacement } from '../../lib/naverExport';
 import { markDraft } from '../../lib/postMeta';
 import styles from './Done.module.css';
 import { t } from '../../i18n';
@@ -22,7 +23,8 @@ export function DonePage() {
   const [state, setState] = useState<SessionState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
-  const [copied, setCopied] = useState<'ok' | 'fail' | null>(null);
+  const [photos, setPhotos] = useState<PhotoPlacement[]>([]);
+  useEffect(() => { setPhotos([]); }, [id]);
 
   useEffect(() => {
     let alive = true;
@@ -67,11 +69,7 @@ export function DonePage() {
     navigate(`/write/${id}`);
   };
 
-  const copy = async () => {
-    if (!state) return;
-    setCopied((await copyForNaver(state.article)) ? 'ok' : 'fail');
-    window.setTimeout(() => setCopied(null), 2000);
-  };
+
 
   if (error) {
     return (
@@ -101,11 +99,11 @@ export function DonePage() {
           </div>
           <div className={styles.rule} />
           <div className={styles.blocks}>
-            {a.blocks
-              .filter((b) => b.text.trim())
-              .map((b) => (
-                <p key={b.id}>{b.text}</p>
-              ))}
+            {buildExport(a, photos).blocks.map((block, i) => block.type === 'paragraph' ?
+              <p key={i}>{block.text}</p> : <figure key={i} style={{ margin: 0 }}>
+                <img src={block.url} alt={block.caption} referrerPolicy="no-referrer" style={{ maxWidth: '100%' }} />
+                {block.caption && <figcaption>{block.caption}</figcaption>}
+              </figure>)}
             {a.blocks.length === 0 && <p className={styles.muted}>{t('아직 글이 없어요. [더 쓰러 가기]로 이야기를 들려주세요.')}</p>}
           </div>
         </div>
@@ -132,11 +130,7 @@ export function DonePage() {
           </div>
         </div>
 
-        <Feature name="copyForNaver" className={styles.fill}>
-          <button type="button" className={styles.copy} onClick={copy} disabled={a.blocks.length === 0}>
-            {copied === 'ok' ? t('복사했어요') : copied === 'fail' ? t('복사하지 못했어요') : t('네이버 블로그용으로 복사')}
-          </button>
-        </Feature>
+        <ExportPanel key={id} article={a} photos={photos} onPhotos={setPhotos} disabled={!!working} />
         <div className={styles.twoBtns}>
           <button type="button" className={styles.ghost} onClick={writeMore} disabled={!!working}>
             {t('더 쓰러 가기')}

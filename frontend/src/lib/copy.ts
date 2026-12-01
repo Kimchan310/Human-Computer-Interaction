@@ -3,14 +3,12 @@
  * 형광펜 같은 맛보 표시는 넣지 않는다. 사진 포함 복사는 나중에.
  */
 import type { BackendArticle } from '../api/types';
+import { buildExport } from './naverExport';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export function articleHtml(a: BackendArticle): string {
-  const paras = a.blocks
-    .filter((b) => b.text.trim())
-    .map((b) => `<p style="text-align:center">${esc(b.text.trim()).replace(/\n/g, '<br>')}</p>`);
-  return [`<h2>${esc(a.title)}</h2>`, ...paras].join('\n');
+  return `<h2>${esc(a.title)}</h2>\n${buildExport(a, []).html}`;
 }
 
 export function articleText(a: BackendArticle): string {
