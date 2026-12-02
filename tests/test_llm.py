@@ -12,6 +12,9 @@ SCHEMA = {"type": "object", "properties": {"question": {"anyOf": [{"type": "stri
           "required": ["question", "n"], "additionalProperties": False}
 
 
+TRUNCATED = object()
+
+
 class FakeClient:
     def __init__(self, replies):
         self.replies = list(replies)
@@ -21,8 +24,11 @@ class FakeClient:
     def create(self, **kwargs):
         self.calls.append(kwargs)
         content = self.replies.pop(0)
+        finish = "stop"
+        if content is TRUNCATED:                       # 추론만 하다 최대 길이에서 잘린 응답
+            content, finish = "", "length"
         return SimpleNamespace(choices=[SimpleNamespace(
-            finish_reason="stop", message=SimpleNamespace(content=content, refusal=None))])
+            finish_reason=finish, message=SimpleNamespace(content=content, refusal=None))])
 
 
 @pytest.fixture
@@ -101,3 +107,29 @@ def test_vibehub_gateway_is_default_for_both_tiers(monkeypatch):
         assert tier.base_url == "https://gateway.example/v1" and tier.api_key == "gw-key"
     assert llm.tier_config("writer").model == "gpt-5.6-luna"
     assert llm.tier_config("fast").model == "deepseek-v4-flash"
+
+
+def test_style_profile_uses_json_mode(fake, monkeypatch):
+    client = fake([json.dumps({"question": "Q", "n": 1})])
+    llm.complete_json("style_profile", "sys", "user", SCHEMA)
+    assert client.calls[0]["response_format"] == {"type": "json_object"}
+    monkeypatch.setenv("LLM_STRICT_STYLE_PROFILE", "1")
+    assert llm.strict_schema("style_profile", llm.tier_config("writer")) is True
+
+
+def test_truncated_reply_is_retried_once(fake):
+    client = fake([TRUNCATED, json.dumps({"question": "Q", "n": 1})])
+    assert llm.complete_json("step4_tail_question", "sys", "user", SCHEMA) == {"question": "Q", "n": 1}
+    assert len(client.calls) == 2 and client.calls[0]["messages"] == client.calls[1]["messages"]
+
+
+def test_truncated_twice_raises(fake):
+    fake([TRUNCATED, TRUNCATED])
+    with pytest.raises(llm.TruncatedError, match="LLM_MAX_TOKENS_STEP4_TAIL_QUESTION"):
+        llm.complete_json("step4_tail_question", "sys", "user", SCHEMA)
+
+
+def test_max_tokens_per_step(monkeypatch):
+    monkeypatch.setenv("LLM_MAX_TOKENS_STYLE_PROFILE", "24000")
+    assert llm.max_tokens("style_profile") == 24000
+    assert llm.max_tokens("draft") == llm.MAX_TOKENS
