@@ -190,10 +190,23 @@ def fake_complete_json(step: str, system: str, user: str, schema: dict) -> dict:
         return {
             "features": {
                 "summary": "친구에게 이야기하듯 가볍고 밝은 해요체. 짧은 문단과 이모지를 자주 쓴다.",
-                "tone": "친근한 해요체", "sentence_endings": ["~했어요", "~더라구요", "~답니다"],
-                "sentence_length": "짧은 문장 위주", "emoji_and_symbols": "문단마다 이모지 하나, ㅋㅋ·ㅎㅎ 사용",
-                "formatting": "한두 문장마다 줄바꿈", "structure": "상황 → 느낀 점 → 다음 다짐",
-                "habits": ["마지막에 다음 계획을 한 줄로 남김"],
+                "voice": {
+                    "tone": "친근한 해요체", "sentence_endings": ["~했어요", "~더라구요", "~답니다"],
+                    "sentence_length": "짧은 문장 위주", "expressions": "느낌표를 자주 쓰고 가끔 ㅋㅋ",
+                    "habits": ["마지막에 다음 계획을 한 줄로 남김"],
+                },
+                "layout": {
+                    "paragraphing": "한두 문장마다 빈 줄로 문단을 나눈다", "image_rhythm": "문단마다 사진 한 장",
+                    "emoji": "문단 끝에 이모지 하나", "hashtags": "쓰지 않음", "self_promotion": "하지 않음",
+                    "place_info": "넣지 않음", "subheadings": "쓰지 않음", "flow": "상황 → 느낀 점 → 다음 다짐",
+                },
+                "scores": {
+                    "formality": {"score": 2, "reason": "해요체지만 친구에게 말하듯 편하다"},
+                    "emotion": {"score": 4, "reason": "감탄과 이모지가 자주 나온다"},
+                    "reader_engagement": {"score": 3, "reason": "가끔 독자에게 추천한다"},
+                    "information_density": {"score": 2, "reason": "정보보다 감상이 많다"},
+                    "humor": {"score": 3, "reason": "ㅋㅋ와 가벼운 농담이 섞인다"},
+                },
             },
             "examples": [{"post_index": int(i), "excerpt": body.split("\n\n")[0]} for i, body in posts[:3]],
         }

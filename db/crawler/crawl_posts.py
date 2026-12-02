@@ -75,7 +75,43 @@ def parse_date(raw: str, now: datetime) -> str:
     return raw  # 알 수 없는 형식은 원문 그대로 저장
 
 
-def parse_post(html: str, url: str, blog_id: str) -> dict:
+def _component_lines(comp, kind: str) -> list[str]:
+    """스마트에디터 ONE 컴포넌트 하나 → 본문 줄. 글이 아닌 요소는 [IMG] 같은 자리 표시로 남긴다."""
+    if kind == "text":
+        lines = []
+        for p in comp.select(".se-text-paragraph"):
+            line = clean(p.get_text())
+            links = [a["href"] for a in p.select("a[href]") if a["href"].startswith("http")]
+            lines.append(line + "".join(f" [LINK: {h}]" for h in links))
+        return lines
+    if kind == "image":
+        return ["[IMG]"]
+    if kind in ("imageStrip", "imageGroup"):
+        n = len(comp.select("img.se-image-resource")) or len(comp.select("img")) or 1
+        return ["[IMG]" if n == 1 else f"[IMG x{n}]"]
+    if kind == "sticker":
+        return ["[STICKER]"]
+    if kind == "placesMap":
+        name = comp.select_one(".se-map-title")
+        return [f"[MAP: {clean(name.get_text()) if name else ''}]"]
+    if kind == "oglink":
+        a = comp.select_one("a[href]")
+        title = comp.select_one(".se-oglink-title")
+        return [f"[LINK: {clean(title.get_text()) if title else ''} | {a['href'] if a else ''}]"]
+    if kind == "quotation":
+        return ["[QUOTE] " + " ".join(clean(p.get_text()) for p in comp.select(".se-text-paragraph") if clean(p.get_text()))]
+    if kind == "horizontalLine":
+        return ["[LINE]"]
+    if kind in ("video", "oembed"):
+        return ["[VIDEO]"]
+    if kind == "documentTitle":
+        return []
+    return [f"[{kind.upper()}]"]
+
+
+def parse_post(html: str, url: str, blog_id: str, markers: bool = False) -> dict:
+    """markers=True면 사진·지도·스티커·인용구·링크 위치를 [IMG] 같은 자리 표시 줄로 남긴다 (문체 프로필용).
+    공통 DB 수집(기본값)은 글만 남긴다."""
     soup = BeautifulSoup(html, "html.parser")
     now = datetime.now(KST)
 
@@ -94,7 +130,14 @@ def parse_post(html: str, url: str, blog_id: str) -> dict:
     # 본문: 문단 단위, 빈 문단은 ""
     body = [title, ""] if title else []
     container = soup.select_one(".se-main-container")
-    if container:
+    if container and markers:
+        for comp in container.select(".se-component"):
+            if comp.find_parent(class_="se-component"):
+                continue                                   # 다른 컴포넌트 안에 든 것은 바깥에서 처리
+            kind = next((c[3:] for c in comp.get("class", []) if c.startswith("se-") and c not in
+                         ("se-component", "se-l-default") and not c.startswith("se-l-")), "text")
+            body.extend(_component_lines(comp, kind))
+    elif container:
         for p in container.select(".se-text-paragraph"):
             body.append(clean(p.get_text()))
     else:  # 구버전 에디터
@@ -110,13 +153,13 @@ def parse_post(html: str, url: str, blog_id: str) -> dict:
     return {"blog_id": blog_id, "title": title, "published_at": published_at, "url": url, "body": body}
 
 
-def crawl(url: str, session: requests.Session) -> tuple[str, dict]:
+def crawl(url: str, session: requests.Session, markers: bool = False) -> tuple[str, dict]:
     blog_id, log_no = parse_url(url)
     view_url = f"https://blog.naver.com/PostView.naver?blogId={blog_id}&logNo={log_no}"
     res = session.get(view_url, headers=HEADERS, timeout=15)
     res.raise_for_status()
     canonical = f"https://blog.naver.com/{blog_id}/{log_no}"
-    return log_no, parse_post(res.text, canonical, blog_id)
+    return log_no, parse_post(res.text, canonical, blog_id, markers=markers)
 
 
 def main():

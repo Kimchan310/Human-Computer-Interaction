@@ -15,7 +15,7 @@
     PUT  /api/me/blog      {blog_url, blog_name?}             블로그 바꾸기 (말투 다시 분석)
     DELETE /api/me         {password}                         탈퇴 (모든 데이터 삭제)
     GET  /api/profile,  POST /api/profile/refresh            문체 프로필 ('RE')
-    PUT  /api/profile/features  {tone, habits, ...}          말투 직접 고치기 (보낸 항목만)
+    PUT  /api/profile/features  {summary, voice{..}, layout{..}}  말투·구조 직접 고치기 (보낸 항목만)
     GET/POST /api/memos,  PUT/DELETE /api/memos/{id}   (PUT {text}: 메모 고치기, 처음 쓴 날은 그대로)
     GET/POST /api/sessions                                    작성 세션 목록 / 새 글 (memo_id로 메모에서 시작)
     GET  /api/sessions/{id}
@@ -255,16 +255,38 @@ def refresh_profile(tasks: BackgroundTasks, user: dict = Depends(current_user)):
     return {"profile": _start_profile(user, tasks)}
 
 
-class ToneEditRequest(BaseModel):
-    """사용자가 고친 말투. 보낸 항목만 바꾼다 (style_profile.py SCHEMA_PROFILE의 features와 같은 이름)."""
-    summary: Optional[str] = None
+class VoiceEdit(BaseModel):
+    """말투 (style_profile.py VOICE_FIELDS)"""
     tone: Optional[str] = None
     sentence_endings: Optional[List[str]] = None
     sentence_length: Optional[str] = None
-    emoji_and_symbols: Optional[str] = None
-    formatting: Optional[str] = None
-    structure: Optional[str] = None
+    expressions: Optional[str] = None
     habits: Optional[List[str]] = None
+
+
+class LayoutEdit(BaseModel):
+    """구조 (style_profile.py LAYOUT_FIELDS)"""
+    paragraphing: Optional[str] = None
+    image_rhythm: Optional[str] = None
+    emoji: Optional[str] = None
+    hashtags: Optional[str] = None
+    self_promotion: Optional[str] = None
+    place_info: Optional[str] = None
+    subheadings: Optional[str] = None
+    flow: Optional[str] = None
+
+
+class ToneEditRequest(BaseModel):
+    """사용자가 고친 말투·구조. 보낸 항목만 바꾼다 (style_profile.py SCHEMA_PROFILE의 features와 같은 이름)."""
+    summary: Optional[str] = None
+    voice: Optional[VoiceEdit] = None
+    layout: Optional[LayoutEdit] = None
+
+
+def _clean_edit(value):
+    if isinstance(value, list):
+        return [v.strip()[:100] for v in value if v.strip()][:10]
+    return value.strip()[:500]
 
 
 @app.put("/api/profile/features")
@@ -273,11 +295,11 @@ def edit_profile_features(req: ToneEditRequest, user: dict = Depends(current_use
     _not_shared_demo(user)
     changes = {}
     for key, value in req.model_dump(exclude_none=True).items():
-        if isinstance(value, list):
-            value = [v.strip()[:100] for v in value if v.strip()][:10]
+        if isinstance(value, dict):
+            if value:
+                changes[key] = {k: _clean_edit(v) for k, v in value.items()}
         else:
-            value = value.strip()[:500]
-        changes[key] = value
+            changes[key] = _clean_edit(value)
     if not changes:
         raise HTTPException(400, "바꿀 내용이 없어요.")
     profile = storage.update_profile_features(user["id"], changes)

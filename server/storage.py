@@ -234,11 +234,18 @@ def latest_profile(user_id: int, ready_only: bool = False) -> dict | None:
 
 
 def update_profile_features(user_id: int, changes: dict) -> dict | None:
-    """사용자가 직접 고친 말투를 가장 최근 분석(ready)에 덮어쓴다. 분석이 없으면 None."""
+    """사용자가 직접 고친 말투·구조를 가장 최근 분석(ready)에 덮어쓴다. voice/layout은 보낸 항목만 바꾼다. 분석이 없으면 None."""
     latest = latest_profile(user_id, ready_only=True)
     if latest is None:
         return None
-    features = {**(latest["features"] or {}), **changes}
+    from .style_profile import split_features
+    cur = latest["features"] or {}
+    voice, layout = split_features(cur)                # 예전 한 층짜리 프로필도 갈래로 바꿔서 합친다
+    features = {
+        "summary": changes.get("summary", cur.get("summary", "")),
+        "voice": {**voice, **(changes.get("voice") or {})},
+        "layout": {**layout, **(changes.get("layout") or {})},
+    }
     with connect() as c:
         c.execute("UPDATE style_profiles SET features = ? WHERE id = ?",
                   (json.dumps(features, ensure_ascii=False), latest["id"]))
