@@ -14,6 +14,9 @@ LLM 호출 래퍼: 시스템 프롬프트 + 입력 → JSON(dict)
   WRITER_STRICT_SCHEMA=1 / FAST_STRICT_SCHEMA=0     1: response_format json_schema(strict)로 형식 강제
                                                     0: JSON 모드 + 스키마를 프롬프트에 넣고 코드로 검사
   LLM_ROUTE_<STEP>=writer|fast                      호출별 등급 바꾸기 (예: LLM_ROUTE_STEP5_FOLLOWUP=fast)
+  LLM_MAX_TOKENS=16000 / LLM_MAX_TOKENS_<STEP>=...  응답 최대 길이 (전체 / 호출별)
+  LLM_STRICT_<STEP>=1|0                             호출별 strict 모드 (문체 프로필은 기본 0)
+  응답이 최대 길이에서 잘리면 한 번 더 요청한다.
 
 형식 검사에 실패하면 오류 내용을 알려 주고 한 번 더 요청한다.
 """
@@ -26,6 +29,27 @@ from dataclasses import dataclass
 from typing import Optional
 
 MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "16000"))
+
+# 호출별로 strict json_schema를 끄는 곳. 추론 모델은 생각하는 데 쓰는 토큰도 최대 길이에 포함된다.
+# 문체 프로필(큰 중첩 스키마 + 긴 입력)은 strict 모드에서 가끔 추론만 하다 최대 길이까지 다 써 버렸다
+# (7번 중 3번, 32000토큰으로 늘려도 같음). JSON 모드 + 코드 검사로는 6번 모두 추론 400토큰 안에 끝났다.
+STEP_STRICT_SCHEMA = {
+    "style_profile": False,
+}
+
+
+def max_tokens(step: str) -> int:
+    """LLM_MAX_TOKENS_<STEP>가 있으면 그 값, 없으면 LLM_MAX_TOKENS."""
+    value = os.getenv(f"LLM_MAX_TOKENS_{step.upper()}", "").strip()
+    return int(value) if value else MAX_TOKENS
+
+
+def strict_schema(step: str, tier: "Tier") -> bool:
+    """LLM_STRICT_<STEP>=1|0 > STEP_STRICT_SCHEMA > 등급 설정(WRITER/FAST_STRICT_SCHEMA) 순."""
+    value = os.getenv(f"LLM_STRICT_{step.upper()}", "").strip()
+    if value:
+        return value == "1"
+    return STEP_STRICT_SCHEMA.get(step, tier.strict_schema)
 
 # 호출별 기본 등급
 ROUTES = {
@@ -45,6 +69,10 @@ ROUTES = {
 
 class LLMError(RuntimeError):
     pass
+
+
+class TruncatedError(LLMError):
+    """응답이 최대 길이에서 잘림 (추론 모델이 생각만 하다 끝나는 경우 포함)"""
 
 
 @dataclass
@@ -145,9 +173,9 @@ def schema_errors(value, schema: dict, path: str = "$") -> list:
 
 
 # ---------------------------------------------------------------- 호출
-def _request(tier: Tier, step: str, messages: list, schema: dict) -> str:
-    kwargs = {"model": tier.model, "messages": messages, tier.token_param: MAX_TOKENS}
-    if tier.strict_schema:
+def _request(tier: Tier, step: str, messages: list, schema: dict, strict: bool) -> str:
+    kwargs = {"model": tier.model, "messages": messages, tier.token_param: max_tokens(step)}
+    if strict:
         kwargs["response_format"] = {"type": "json_schema",
                                      "json_schema": {"name": step, "schema": schema, "strict": True}}
     else:
@@ -157,7 +185,8 @@ def _request(tier: Tier, step: str, messages: list, schema: dict) -> str:
     if getattr(choice.message, "refusal", None):
         raise LLMError(f"{step}: 모델이 응답을 거절했습니다 ({choice.message.refusal})")
     if choice.finish_reason == "length":
-        raise LLMError(f"{step}: 응답이 최대 길이에서 잘렸습니다")
+        raise TruncatedError(f"{step}: 응답이 최대 길이({max_tokens(step)}토큰)에서 잘렸습니다. "
+                       f"server/.env의 LLM_MAX_TOKENS_{step.upper()}로 늘릴 수 있습니다")
     if not choice.message.content:
         raise LLMError(f"{step}: 텍스트 응답이 없습니다")
     return choice.message.content
@@ -174,14 +203,22 @@ def _parse(text: str):
 def complete_json(step: str, system: str, user: str, schema: dict) -> dict:
     """step은 호출 이름 (예: "step1_query"). 이름에 따라 writer/fast 모델을 고른다."""
     tier = tier_config(route(step))
-    if not tier.strict_schema:
+    strict = strict_schema(step, tier)
+    if not strict:
         system += ("\n\n## 출력 형식\n반드시 아래 JSON 스키마에 맞는 JSON 객체 하나만 출력한다. 다른 글은 쓰지 않는다.\n"
                    + json.dumps(schema, ensure_ascii=False))
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
     problem = ""
-    for _ in range(2):
-        text = _request(tier, step, messages, schema)
+    for attempt in range(2):
+        try:
+            text = _request(tier, step, messages, schema, strict)
+        except TruncatedError:
+            if attempt == 1:
+                raise
+            problem = "응답이 잘림"
+            continue                                  # 잘린 응답은 버리고 같은 요청을 한 번 더
+
         try:
             result = _parse(text)
             errors = schema_errors(result, schema)

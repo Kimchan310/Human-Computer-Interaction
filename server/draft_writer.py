@@ -12,6 +12,7 @@ merge_draft()가 코드로 보장한다:
 from __future__ import annotations
 
 import json
+import re
 from typing import Callable, Optional
 
 from .state import Article, Block, SessionState, new_block_id
@@ -35,23 +36,56 @@ SCHEMA_DRAFT = {
 def style_section(profile: Optional[dict]) -> str:
     if not profile or not profile.get("features"):
         return "## 이 사용자의 문체\n(아직 문체 프로필이 없음: 담백하고 자연스러운 블로그 해요체로 쓴다)"
+    from .style_profile import (LAYOUT_FIELDS, SCORE_AXES, VOICE_FIELDS, layout_metrics_text,
+                                split_features, voice_metrics_text)
     f = profile["features"]
-    lines = [
-        "## 이 사용자의 문체",
-        f"- 요약: {f.get('summary', '')}",
-        f"- 말투: {f.get('tone', '')}",
-        f"- 자주 쓰는 끝맺음: {', '.join(f.get('sentence_endings', []))}",
-        f"- 문장 길이: {f.get('sentence_length', '')}",
-        f"- 이모지·기호: {f.get('emoji_and_symbols', '')}",
-        f"- 줄바꿈·형식: {f.get('formatting', '')}",
-        f"- 전개 방식: {f.get('structure', '')}",
-        f"- 버릇: {', '.join(f.get('habits', []))}",
-        "",
-        "## 이 사용자가 실제로 쓴 문단 예시 (문체만 참고, 내용은 가져오지 말 것)",
-    ]
+    voice, layout = split_features(f)
+
+    def field_lines(group: dict, fields: dict) -> list[str]:
+        out = []
+        for key, (label, kind) in fields.items():
+            v = group.get(key)
+            if v:
+                out.append(f"- {label}: {', '.join(v) if kind == 'list' else v}")
+        return out
+
+    lines = ["## 이 사용자의 문체", f"- 요약: {f.get('summary', '')}", "",
+             "### 말투 (문장을 말하는 방식)"] + field_lines(voice, VOICE_FIELDS)
+    if voice.get("scores"):
+        lines += [f"- {SCORE_AXES.get(k, k)}: {v.get('score')}점 ({v.get('reason', '')})"
+                  for k, v in voice["scores"].items()]
+    if voice.get("metrics"):
+        lines += ["- 정량 지표 (초안도 이 범위에 맞춘다):", voice_metrics_text(voice["metrics"])]
+
+    lines += ["", "### 구조 (글을 짜는 방식)",
+              "(사진·지도·스티커·링크는 따로 넣으니 글에 [IMG] 같은 표시를 쓰지 않는다. "
+              "문단 나누기·이모지·해시태그·소제목·전개는 그대로 따른다)"]
+    lines += field_lines(layout, LAYOUT_FIELDS)
+    if layout.get("metrics"):
+        lines += ["- 정량 지표:", layout_metrics_text(layout["metrics"])]
+
+    lines += ["", "## 이 사용자가 실제로 쓴 문단 예시 (문체만 참고, 내용은 가져오지 말 것)"]
     for ex in profile.get("examples", []):
         lines.append(f'<example from="{ex.get("title", "")}">\n{ex["excerpt"]}\n</example>')
     return "\n".join(lines)
+
+
+def _plain(text: str) -> str:
+    """비교용: 한글·영문·숫자만 남긴다 (띄어쓰기·문장부호·이모지 차이는 무시)."""
+    return re.sub(r"[^가-힣A-Za-z0-9]", "", text)
+
+
+def drop_title_repeat(title: str, blocks: list[Block]) -> list[Block]:
+    """첫 문단이 제목을 그대로 되풀이하면 뺀다. 첫 줄만 제목이면 그 줄만 뺀다. 사용자가 쓴(잠긴) 문단은 두고."""
+    if not blocks or not _plain(title) or blocks[0].locked:
+        return blocks
+    first = blocks[0]
+    if _plain(first.text) == _plain(title):
+        return blocks[1:]
+    head, _, rest = first.text.partition("\n")
+    if _plain(head) == _plain(title) and rest.strip():
+        return [first.model_copy(update={"text": rest.strip()})] + blocks[1:]
+    return blocks
 
 
 def merge_draft(current: Article, output: dict) -> Article:
@@ -93,6 +127,7 @@ def merge_draft(current: Article, output: dict) -> Article:
         result[k] = locked[bid].model_copy()
 
     title = current.title if current.title_locked else ((output.get("title") or "").strip() or current.title)
+    result = drop_title_repeat(title, result)
     return Article(title=title, title_locked=current.title_locked, blocks=result,
                    deleted_texts=list(current.deleted_texts))
 
