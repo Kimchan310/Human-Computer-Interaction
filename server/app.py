@@ -390,6 +390,7 @@ def _commit_loop(user: dict, working: SessionState) -> SessionState:
     with session_lock(working.session_id):
         latest = _load(user, working.session_id)
         working.article, working.drafted_turns, working.metrics = latest.article, latest.drafted_turns, latest.metrics
+        working.final_analysis = latest.final_analysis
         working.final_turns = latest.final_turns
         _save(user, working)
     return working
@@ -415,6 +416,7 @@ def continue_writing(session_id: str, user: dict = Depends(current_user)):
         latest = _load(user, session_id)
         working.article, working.drafted_turns, working.final_turns = (latest.article, latest.drafted_turns,
                                                                        latest.final_turns)
+        working.final_analysis = latest.final_analysis
         _save(user, working)
     return {"reply": reply, "state": working.public_view()}
 
@@ -463,3 +465,89 @@ def update_metrics(session_id: str, user: dict = Depends(current_user)):
 @app.get("/healthz")
 def healthz():
     return {"ok": True, "demo_mode": DEMO_MODE}
+
+
+# 완성 글 분석은 저장/글 생성 요청과 분리하여 백그라운드 실행한다.
+from concurrent.futures import ThreadPoolExecutor
+from .analysis import service as final_analysis_service
+from .analysis.config import Settings as AnalysisSettings
+
+_analysis_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="final-analysis")
+_analysis_jobs = set()
+_analysis_guard = threading.Lock()
+
+
+def _analysis_settings():
+    return AnalysisSettings.from_env()
+
+
+def _analysis_key(s, settings):
+    return final_analysis_service.cache_key(s.article, s.article_type, settings, DEMO_MODE, s.source_doc_id, s.source_url)
+
+
+def _run_final_analysis(user, snapshot, settings, key):
+    try:
+        if DEMO_MODE:
+            # 데모의 가짜 검색 문서를 실제 비교 자료처럼 평가하지 않는다.
+            result = {"status": "unavailable", "summary": None, "reason": "demo_mode"}
+        else:
+            result = final_analysis_service.analyze(snapshot.article, snapshot.article_type, complete_json,
+                final_analysis_service.real_search, final_analysis_service.real_encode, settings,
+                snapshot.source_doc_id, snapshot.source_url)
+        with session_lock(snapshot.session_id):
+            latest = _load(user, snapshot.session_id)
+            if _analysis_key(latest, settings) == key:
+                latest.final_analysis = {**result, "key": key}
+                _save(user, latest)
+    except Exception:
+        # 삭제/동시 수정/분석 장애가 기존 글 저장 결과를 바꾸지 않게 한다.
+        try:
+            with session_lock(snapshot.session_id):
+                latest = _load(user, snapshot.session_id)
+                if _analysis_key(latest, settings) == key:
+                    latest.final_analysis = {"key": key, "status": "unavailable", "summary": None}
+                    _save(user, latest)
+        except Exception:
+            pass
+    finally:
+        with _analysis_guard:
+            _analysis_jobs.discard(snapshot.session_id)
+
+
+@app.get("/api/sessions/{session_id}/analysis")
+def get_final_analysis(session_id: str, user: dict = Depends(current_user)):
+    s = _load(user, session_id)
+    try:
+        key = _analysis_key(s, _analysis_settings())
+        return final_analysis_service.public_result(s.final_analysis, key)
+    except Exception:
+        return {"status": "unavailable", "summary": None}
+
+
+@app.post("/api/sessions/{session_id}/analysis")
+def start_final_analysis(session_id: str, user: dict = Depends(current_user)):
+    # 완료 화면에서 호출하며 기존 대화의 finished 상태는 변경하지 않는다.
+    s = _load(user, session_id)
+    try:
+        settings = _analysis_settings()
+        key = _analysis_key(s, settings)
+    except Exception:
+        return {"status": "unavailable", "summary": None}
+    with _analysis_guard:
+        with session_lock(session_id):
+            s = _load(user, session_id)
+            key = _analysis_key(s, settings)
+            cached = final_analysis_service.public_result(s.final_analysis, key)
+            if cached['status'] in ('ready', 'unavailable'):
+                return cached
+            if session_id in _analysis_jobs:
+                return {"status": "running", "summary": None}
+            if len(_analysis_jobs) >= 8:
+                return {"status": "unavailable", "summary": None}
+            if s.needs_final():
+                return {"status": "not_analyzed", "summary": None}
+            s.final_analysis = {"status": "running", "key": key, "summary": None}
+            _save(user, s)
+            _analysis_jobs.add(session_id)
+        _analysis_pool.submit(_run_final_analysis, user, s, settings, key)
+    return {"status": "running", "summary": None}

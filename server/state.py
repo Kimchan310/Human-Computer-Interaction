@@ -72,6 +72,11 @@ class Metrics(BaseModel):
 class SessionState(BaseModel):
     session_id: str = Field(default_factory=lambda: uuid.uuid4().hex)
     memo_id: Optional[str] = None
+    # 기존/향후 분류 파이프라인의 결과를 받는 연결점. 여기서 새로 분류하지 않는다.
+    article_type: Optional[str] = None
+    source_doc_id: Optional[str] = None
+    source_url: Optional[str] = None
+    final_analysis: Optional[dict] = None  # 내부 전용, public_view에는 노출하지 않는다.
 
     # ---- 질문 루프 (명세의 상태)
     conversation: List[Message] = Field(default_factory=list)

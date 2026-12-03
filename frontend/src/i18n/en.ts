@@ -1,5 +1,8 @@
 /** 영어 화면 글자. 키는 화면에 쓰인 한국어 그대로, {n} 같은 자리는 같은 이름으로 둔다. */
 export const en: Record<string, string> = {
+  '완성된 글의 특성을 살펴보고 있어요…': 'Analyzing the characteristics of your completed post…',
+  '글은 저장됐어요. 현재 분석 결과를 표시할 수 없어요.': 'Your post is saved. Analysis is currently unavailable.',
+
   "네이버 블로그로 내보내기": "Export to Naver Blog",
   "내보낼 사진 추가": "Add export photos",
   "이미지 URL": "Image URL",

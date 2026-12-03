@@ -31,3 +31,7 @@ export type ArticleBody = { title: string; title_locked: boolean; blocks: Backen
 /** 사용자가 고친 글 저장. 빠진 문단은 서버가 '사용자가 지운 문단'으로 기록해 다시 쓰지 않는다. */
 export const putArticle = (id: string, article: ArticleBody) =>
   request<StateResponse>(`/api/sessions/${id}/article`, { method: 'PUT', body: article });
+
+export type FinalAnalysisResult = { status: 'not_analyzed' | 'running' | 'ready' | 'unavailable'; summary: string | null };
+export const startFinalAnalysis = (id: string) => request<FinalAnalysisResult>(`/api/sessions/${id}/analysis`, { method: 'POST' });
+export const getFinalAnalysis = (id: string) => request<FinalAnalysisResult>(`/api/sessions/${id}/analysis`);
