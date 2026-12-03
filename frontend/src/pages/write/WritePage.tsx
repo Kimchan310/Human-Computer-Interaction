@@ -7,9 +7,10 @@ import type { Memo } from '../../api/types';
 import { Feature } from '../../components/Feature';
 import { Icon } from '../../components/Icon';
 import { useAuth } from '../../lib/auth';
+import { blogIdOf } from '../../lib/blog';
 import { shortDate } from '../../lib/date';
 import { ordinal } from '../../lib/korean';
-import { markDone, markMemoUsed, startMeta } from '../../lib/postMeta';
+import { markDone, markMemoUsed, saveStartMeta, startMeta } from '../../lib/postMeta';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { ArticlePane } from './ArticlePane';
 import { ChatPane } from './ChatPane';
@@ -22,15 +23,14 @@ const CHAT_MIN = 440;
 const CHAT_MAX = 760; // 1280px 화면에서도 왼쪽 글 칸이 450px 남짓 남는다
 const clamp = (w: number) => Math.min(CHAT_MAX, Math.max(CHAT_MIN, Math.round(w)));
 
-/** 1-1 힌트 단어, 1-3 떠올리기 질문 (SPEC 5-2) */
-const FREE_HINTS = ['어디서', '누구랑', '뭘 먹었는지', '기억나는 순간'];
+/** 1-3 떠올리기 질문 (SPEC 5-2). 1-1 첫 질문 아래 힌트 단어(어디서 · 누구랑 …)는 뺐다. */
 const IDLE_PROMPTS: { q: string; follow: string }[] = [
   { q: '최근에 줄 서서 먹은 곳이 있나요?', follow: '좋아요! 줄 서서 먹은 그곳 이야기를 들려주세요. 어디였는지, 뭘 먹었는지부터 편하게요.' },
   { q: '누군가에게 추천하고 싶은 가게가 있나요?', follow: '좋아요! 추천하고 싶은 그 가게는 어디예요? 무엇을 추천하고 싶은지도 같이 들려주세요.' },
   { q: '이번 주에 사진 찍어 둔 음식이 있나요?', follow: '좋아요! 사진 속 음식은 무엇이었고, 어디서 먹었는지 들려주세요.' },
 ];
-const START_PLACEHOLDER: Record<Starter, string> = {
-  free: '예: 성수동 소금빵 맛집, 친구랑, 줄 30분, 버터 향이 진했음',
+/** 첫 답 전 입력칸 안내. 'free'는 예시 글 없이 기본 안내를 쓴다. */
+const START_PLACEHOLDER: Partial<Record<Starter, string>> = {
   memo: '메모를 고르거나, 덧붙일 얘기를 적어 주세요',
   idle: '떠오르는 걸 적어 주세요',
 };
@@ -49,7 +49,6 @@ export function WritePage() {
   // ---- 1-2 메모에서 고를래요: 메모 목록, 홈·경험 메모에서 고른 메모는 입력칸에 미리 넣는다
   const [memos, setMemos] = useState<Memo[]>([]);
   const [pickedMemo, setPickedMemo] = useState<string | null>(null);
-  const [usedHints, setUsedHints] = useState<string[]>([]);
   const prefilled = useRef(false);
   useEffect(() => {
     if (meta?.mode !== 'memo') return;
@@ -68,6 +67,15 @@ export function WritePage() {
     }
   }, [meta?.memoId, memos, talked, ws]);
 
+  // 홈 입력창에 적은 첫 답: 글쓰기 화면이 열리면 한 번 보낸다
+  const sentFirst = useRef(false);
+  useEffect(() => {
+    if (sentFirst.current || !meta?.first || !ws.state || talked || ws.busy) return;
+    sentFirst.current = true;
+    saveStartMeta(userKey, id, { ...meta, first: undefined });
+    void ws.send(meta.first);
+  }, [meta, ws, talked, userKey, id]);
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // ---- 손잡이로 대화창 너비 조절 (기본 42%, 440~760px)
@@ -83,7 +91,7 @@ export function WritePage() {
   const onPointerMove = useCallback((e: React.PointerEvent) => {
     if (!dragging.current || !mainRef.current) return;
     const rect = mainRef.current.getBoundingClientRect();
-    setChatWidth(clamp(rect.right - 20 - e.clientX - 12)); // 20 = 오른쪽 여백, 12 = 손잡이 절반
+    setChatWidth(clamp(rect.right - e.clientX - 6)); // 6 = 손잡이 절반
   }, []);
 
   if (ws.loadError) {
@@ -91,7 +99,7 @@ export function WritePage() {
       <main className={styles.main}>
         <div className={styles.center}>
           {ws.loadError}
-          <Link to="/write" className={styles.ghost} style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <Link to="/write" className={styles.ghost}>
             {t('글쓰기로 돌아가기')}
           </Link>
         </div>
@@ -134,43 +142,20 @@ export function WritePage() {
       ws.setInput('');
       return;
     }
+    // 보내자마자 입력창을 비운다 (보낸 말은 대화에 바로 보인다). 실패하면 다시 고쳐 보낼 수 있게 되돌린다
+    ws.setInput('');
     void ws.send(text).then((ok) => {
-      if (!ok) return;
-      ws.setInput('');
+      if (!ok) {
+        ws.setInput((cur) => (cur.trim() ? cur : text)); // 그사이 새로 쓴 말이 있으면 그대로 둔다
+        return;
+      }
       if (pickedMemo) markMemoUsed(userKey, pickedMemo, id);
       setPickedMemo(null);
     });
   };
 
-  const insert = (word: string) => ws.setInput(ws.input.trim() ? `${ws.input.replace(/\s+$/, '')}\n${word} — ` : `${word} — `);
-
   const renderStarter = (s: Starter) => {
-    if (s === 'free') {
-      return (
-        <div className={styles.hints}>
-          {FREE_HINTS.map((h, i) => (
-            <span key={h} className={styles.hints}>
-              {i > 0 && (
-                <span aria-hidden="true" className={styles.hintDot}>
-                  ·
-                </span>
-              )}
-              <button
-                type="button"
-                title={t('누르면 입력창에 들어가요')}
-                className={usedHints.includes(h) ? styles.hintUsed : styles.hint}
-                onClick={() => {
-                  insert(t(h));
-                  setUsedHints([...usedHints, h]);
-                }}
-              >
-                {usedHints.includes(h) ? `✓ ${t(h)}` : t(h)}
-              </button>
-            </span>
-          ))}
-        </div>
-      );
-    }
+    if (s === 'free') return null;
     if (s === 'memo') {
       if (memos.length === 0) return <p className={styles.cardSub}>{t('메모가 아직 없어요. 생각나는 대로 적어 주세요.')}</p>;
       return (
@@ -223,7 +208,7 @@ export function WritePage() {
         article={ws.state.article}
         progress={ws.state.progress}
         suggestTopic={ws.state.suggest_topic}
-        blogName={guest ? t('게스트') : user?.blog_name || t('내 블로그')}
+        blogName={guest ? t('게스트') : user ? `blog.naver.com/${blogIdOf(user.blog_url)}` : ''}
         selectedId={selectedId}
         onSelect={setSelectedId}
         flashIds={ws.flashIds}
@@ -231,6 +216,7 @@ export function WritePage() {
         busy={ws.busy}
         onToggleLock={ws.toggleLock}
         onAddParagraph={ws.addParagraph}
+        onTitle={(title) => void ws.setTitle(title)}
         onDone={onDone}
         photos={ws.photos}
         uploading={ws.uploading}
@@ -267,23 +253,18 @@ export function WritePage() {
           if (e.key === 'ArrowRight') setChatWidth((w) => clamp(w - 16));
         }}
       >
-        <span aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
+        <span aria-hidden="true" />
       </div>
 
       <ChatPane
         ws={ws}
         width={chatWidth || CHAT_MIN}
-        sessionKey={`${userKey}:${id}`}
         quote={quote}
         onClearQuote={() => setSelectedId(null)}
         onUnlockQuote={() => selected && ws.toggleLock(selected.id)}
         onSend={onSend}
         renderStarter={renderStarter}
-        startPlaceholder={!talked && meta ? t(START_PLACEHOLDER[meta.mode]) : undefined}
+        startPlaceholder={!talked && meta && START_PLACEHOLDER[meta.mode] ? t(START_PLACEHOLDER[meta.mode]!) : undefined}
       />
     </main>
   );

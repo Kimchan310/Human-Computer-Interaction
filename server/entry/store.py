@@ -55,6 +55,13 @@ def create_session(request_id, blog_id):
                 raise ValueError('다른 요청에 사용한 요청 번호입니다.')
             # request_id는 브라우저가 만든 고엔트로피 요청 비밀값. 재전송은 같은 세션.
             return storage.get_user(previous['user_id'], c)
+        if blog_id:
+            # 같은 블로그 ID로 다시 들어오면 (다른 브라우저·주소여도) 가장 최근 계정을 이어 쓴다.
+            # 블로그 ID는 공개 값이라 ID를 아는 사람은 이 계정의 글·사진을 볼 수 있다 (로컬·내부 테스트용 결정).
+            same = c.execute('SELECT user_id FROM entry_sessions WHERE blog_id=? ORDER BY user_id DESC LIMIT 1',
+                             (blog_id,)).fetchone()
+            if same:
+                return storage.get_user(same['user_id'], c)
         cur = c.execute('INSERT INTO users (email,password_hash,salt,blog_name,blog_url,created_at) VALUES (?,?,?,?,?,?)',
                         (f'{uuid.uuid4().hex}@session.invalid', '!', '', blog_id or '기본 문체',
                          f'https://blog.naver.com/{blog_id}' if blog_id else '', storage.now()))

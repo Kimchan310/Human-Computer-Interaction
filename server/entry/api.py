@@ -1,4 +1,5 @@
 """비밀번호 없는 진입 API. 블로그 ID는 사용자 소유권 확인에 절대 쓰지 않는다."""
+from typing import Optional
 from uuid import UUID
 import threading
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -11,7 +12,7 @@ from ..style_profile import extract_profile
 
 class StartRequest(BaseModel):
     request_id: UUID
-    blog_id: str | None = Field(default=None, max_length=100)
+    blog_id: Optional[str] = Field(default=None, max_length=100)
 
 
 class DefaultRequest(BaseModel):
@@ -62,6 +63,14 @@ def catalog():
     return result
 
 
+def sample_sentences(item):
+    # 카드에 보여 줄 예시 문장. 원문 발췌(examples)는 보내지 않는다.
+    value = item.get('sample_sentences')
+    if not isinstance(value, list):
+        return []
+    return [s for s in value if isinstance(s, str) and s.strip()]
+
+
 def make_router(session_user, complete_json):
     router = APIRouter(prefix='/api/entry', tags=['entry'])
 
@@ -101,7 +110,8 @@ def make_router(session_user, complete_json):
 
     @router.get('/defaults')
     def defaults():
-        return {'profiles': [{'id': p['id'], 'name': p['name'], 'description': p['description']} for p in catalog()]}
+        return {'profiles': [{'id': p['id'], 'name': p['name'], 'description': p['description'],
+                              'sample_sentences': sample_sentences(p)} for p in catalog()]}
 
     @router.post('/default')
     def select_default(req: DefaultRequest, user=Depends(session_user)):

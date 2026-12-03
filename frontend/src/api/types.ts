@@ -36,7 +36,7 @@ export type BackendBlock = {
   locked: boolean;
   kind?: 'text' | 'image';
   image_ids?: string[];
-  /** 맛보가 자동으로 넣은 사진 블록 */
+  /** Bloex가 자동으로 넣은 사진 블록 */
   auto?: boolean;
 };
 
@@ -116,7 +116,7 @@ export type SessionState = {
   metrics: BackendMetrics | null;
   metrics_stale: boolean;
   progress: number; // 진행도 0~1 (숫자는 보여 주지 않고 칸으로)
-  suggest_topic: string | null; // 분량은 충분한데 빠진 '들어가야 할 내용' 하나
+  suggest_topic: string | null; // 빠진 '들어가야 할 내용' 중 가장 중요한 것 하나 (커버리지가 꽉 차면 null)
   /** 글 완성 뒤 글에 못 들어간 사진으로 묻는 경험 질문 (예전 응답에는 없음) */
   photo_questions?: PhotoQuestion[];
 };
@@ -134,7 +134,3 @@ export type SessionSummary = { id: string; title: string; created_at: string; up
 
 /** 메모. created_at은 처음 쓴 날(화면에 보이는 날짜), updated_at은 고친 날(화면에는 안 보임, 예전 메모는 없음) */
 export type Memo = { id: string; text: string; created_at: string; updated_at?: string | null };
-
-/** 메모에서 뽑은 키워드 (memoClassify) */
-export type MemoCat = 'place' | 'menu' | 'moment' | 'feel';
-export type MemoKeyword = { word: string; cat: MemoCat };

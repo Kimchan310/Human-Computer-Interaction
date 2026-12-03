@@ -5,7 +5,7 @@
 
 ```
 frontend/   UI (React + Vite, `npm run dev`)
-design/     화면 설계 (SPEC.md, 시안 HTML)
+design/     화면 설계 (SPEC.md = 기능, blow/DESIGN.md = 모양과 시안)
 server/     대화 API + RAG 질문 루프 (FastAPI, gpt-5.6-luna + deepseek-v4-flash)
 rag/        블로그 DB 벡터 검색 (임베딩, 인덱스 생성, 검색)
 prompts/    작성 AI 프롬프트, 질문 루프 Step별 프롬프트

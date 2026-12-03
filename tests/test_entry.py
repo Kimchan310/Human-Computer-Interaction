@@ -47,7 +47,24 @@ def cache_count():
 def sample_default():
     features, examples = extract_profile(demo.sample_posts(), demo.fake_complete_json)
     return {'id': 'test-only', 'name': '테스트 전용', 'description': '테스트 fixture',
+            'sample_sentences': ['테스트 예시 문장이에요.'],
             'profile': {'features': features, 'examples': examples}}
+
+
+def test_same_blog_id_reuses_account(monkeypatch):
+    """같은 블로그 ID로 다시 들어오면 (새 요청 번호여도) 같은 계정: 쓰던 글이 그대로 보인다."""
+    calls = []
+    original = api.fetch_public_posts
+    monkeypatch.setattr(api, 'fetch_public_posts', lambda bid: (calls.append(bid), original(bid))[1])
+    one, h1 = start('Someone')
+    assert one['entry']['status'] == 'building'
+    assert status(h1)['entry']['status'] == 'ready'
+    sid = client.post('/api/sessions', json={}, headers=h1).json()['state']['session_id']
+    two, h2 = start('someone')
+    assert two['entry']['status'] == 'ready' and calls == ['someone'] and cache_count() == 1
+    assert one['user']['id'] == two['user']['id']
+    assert client.get(f'/api/sessions/{sid}', headers=h2).status_code == 200
+    assert client.get('/api/me', headers=h1).status_code == 200      # 먼저 받은 토큰도 그대로 쓸 수 있다
 
 
 def test_personal_cache_reuse_and_private_space_isolation(monkeypatch):
@@ -57,8 +74,8 @@ def test_personal_cache_reuse_and_private_space_isolation(monkeypatch):
     one, h1 = start('Someone')
     assert one['entry']['status'] == 'building'
     assert status(h1)['entry']['status'] == 'ready'
-    two, h2 = start('someone')
-    assert two['entry']['status'] == 'ready' and calls == ['someone'] and cache_count() == 1
+    two, h2 = start('another')                          # 다른 블로그 ID는 다른 계정
+    assert calls == ['someone', 'another']
     assert one['user']['id'] != two['user']['id']
     memo = client.post('/api/memos', json={'text': '비공개 메모'}, headers=h1).json()['memo']
     sid = client.post('/api/sessions', json={}, headers=h1).json()['state']['session_id']
@@ -67,8 +84,8 @@ def test_personal_cache_reuse_and_private_space_isolation(monkeypatch):
     assert client.get('/api/memos', headers=h2).json()['memos'] == []
     client.put('/api/profile/features', json={'voice': {'tone': '이 세션만의 말투'}}, headers=h1)
     assert status(h2)['profile']['features']['voice']['tone'] != '이 세션만의 말투'
-    _, h3 = start()
-    assert status(h3)['profile']['features']['voice']['tone'] != '이 세션만의 말투'
+    _, h3 = start()                                     # 같은 블로그 ID로 다시 들어오면 고친 말투도 그대로
+    assert status(h3)['profile']['features']['voice']['tone'] == '이 세션만의 말투'
     store.init_db()  # 재시작/재초기화에도 캐시는 유지, 세션 프로필 중복 생성 없음
     for _ in range(3): status(h1)
     with storage.connect() as c:
@@ -105,6 +122,7 @@ def test_empty_and_guest_default_are_session_only(monkeypatch):
     monkeypatch.setattr(default_profiles, 'DEFAULT_PROFILES', [item])
     public = client.get('/api/entry/defaults').json()['profiles'][0]
     assert 'profile' not in public and public['name'] == item['name']
+    assert public['sample_sentences'] == item['sample_sentences']
     for headers in (h1, h2):
         r = client.post('/api/entry/default', json={'profile_id': item['id']}, headers=headers)
         assert r.status_code == 200 and r.json()['entry']['source'] == 'default'

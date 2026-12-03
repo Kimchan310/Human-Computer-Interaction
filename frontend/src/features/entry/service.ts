@@ -9,7 +9,7 @@ export type EntryState = {
 };
 export type EntryResult = { entry: EntryState; profile: Profile };
 /** UI 메타데이터만 받는다. 실제 문체 데이터는 서버에서 ID로 선택·적용한다. */
-export type DefaultProfileCard = { id: string; name: string; description: string };
+export type DefaultProfileCard = { id: string; name: string; description: string; sample_sentences?: string[] };
 export const startEntry = (blogId: string | null, requestId: string) =>
   request<AuthResponse & EntryResult>('/api/entry/start', { method: 'POST', body: { blog_id: blogId, request_id: requestId } });
 export const getEntry = () => request<EntryResult>('/api/entry');

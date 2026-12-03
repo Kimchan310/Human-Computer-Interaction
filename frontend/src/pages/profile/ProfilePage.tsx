@@ -1,13 +1,19 @@
-/** 현재 작업 세션의 문체 조회·편집. 공유 캐시 및 기본 프로필 원본은 수정하지 않는다. */
+/**
+ * 프로필 (SPEC 8장): 현재 작업 세션의 문체 조회·편집. 공유 캐시 및 기본 프로필 원본은 수정하지 않는다.
+ * 모양은 DESIGN.md 6장: 내 정보 한 줄 → 숫자 한 줄 → 말투 박스 → 세션 안내.
+ */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { listMemos } from '../../api/memos';
 import { editTone, getProfile, splitFeatures, type LayoutFeatures, type VoiceFeatures } from '../../api/profile';
 import type { Profile } from '../../api/types';
-import { Feature, FeatureBlock } from '../../components/Feature';
+import { Feature } from '../../components/Feature';
 import { useAuth } from '../../lib/auth';
+import { blogIdOf } from '../../lib/blog';
+import { NICKNAME_MAX, useNickname } from '../../lib/nickname';
 import { shortDate } from '../../lib/date';
 import { usePosts } from '../../lib/posts';
 import { AccountSection } from './AccountSection';
+import ui from '../../components/ui.module.css';
 import styles from './Profile.module.css';
 import { t } from '../../i18n';
 
@@ -37,6 +43,8 @@ const GROUPS: [Group, string, [string, string, 'text' | 'list'][]][] = [
 
 export function ProfilePage() {
   const { user, entry } = useAuth();
+  const { nickname, fallback, save: saveNickname } = useNickname();
+  const [nameDraft, setNameDraft] = useState<string | null>(null); // null = 보기 모드
   const { posts } = usePosts(String(user?.id ?? ''));
   const [memoCount, setMemoCount] = useState<number | null>(null);
   const [profile, setProfile] = useState<Profile>(null);
@@ -111,7 +119,7 @@ export function ProfilePage() {
   };
 
   if (!user) return null;
-  const blogId = user.blog_url.replace(/^https?:\/\/(m\.)?blog\.naver\.com\//, '').replace(/\/$/, '');
+  const blogId = blogIdOf(user.blog_url);
   const done = posts?.filter((p) => p.status === 'done').length;
   const drafts = posts?.filter((p) => p.status === 'draft').length;
   const f = profile?.features ? splitFeatures(profile.features) : null;
@@ -122,53 +130,88 @@ export function ProfilePage() {
       ['문장 끝', v.sentence_endings?.length ? t('{list}를 자주 써요', { list: v.sentence_endings.map((e) => `"${e}"`).join(', ') }) : ''],
       ['문장 길이', v.sentence_length ?? ''],
       ['ㅋㅋ·느낌표 같은 기호', v.expressions ?? ''],
-      ['말버릇', v.habits?.join(', ') ?? ''],
-    ] as [string, string][]
-  ).filter(([, x]) => x);
-  const layoutLines = LAYOUT_FIELDS.map(([key, label]) => [label, f?.layout?.[key] ?? ''] as [string, string]).filter(
+      ['말버릇', v.habits ?? []], // 말버릇은 한 줄에 하나씩
+    ] as [string, string | string[]][]
+  ).filter(([, x]) => x.length > 0);
+  const layoutLines = LAYOUT_FIELDS.map(([key, label]) => [label, f?.layout?.[key] ?? ''] as [string, string | string[]]).filter(
     ([, x]) => typeof x === 'string' && x,
   );
   const lines = [...voiceLines, ...layoutLines];
 
   return (
-    <main className={styles.scroll}>
-      <div className={styles.wrap}>
-        <section className={styles.box}>
-          <div className={styles.me}>
-            <span className={styles.avatar}>{(user.blog_name[0] ?? '?').toUpperCase()}</span>
-            <div className={styles.meText}>
-              <b>{user.blog_name}</b>
-              <span className={styles.blogRow}>
-                {user.blog_url ? `blog.naver.com/${blogId}` : t('기본 문체로 작성해요')}
-              </span>
-            </div>
-            <div className={styles.counts}>
-              <Count label={t('완성한 글')} n={done} />
-              <Count label={t('쓰다 만 글')} n={drafts} />
-              <Count label={t('경험 메모')} n={memoCount ?? undefined} />
-            </div>
-          </div>
+    <main className={ui.page}>
+      <div className={ui.columnWide}>
+        <h1 className={ui.title}>{t('프로필')}</h1>
+
+        <section aria-label={t('내 정보')} className={styles.me}>
+          <span aria-hidden="true" className={styles.avatar}>
+            {(nickname[0] ?? '?').toUpperCase()}
+          </span>
+          {nameDraft === null ? (
+            <>
+              <div className={styles.meText}>
+                <b>{nickname}</b>
+                <span>{blogId ? `blog.naver.com/${blogId}` : t('기본 문체로 작성해요')}</span>
+              </div>
+              <button type="button" className={ui.btnSoft} onClick={() => setNameDraft(nickname)}>
+                {t('닉네임 바꾸기')}
+              </button>
+            </>
+          ) : (
+            <form
+              className={styles.nameForm}
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveNickname(nameDraft);
+                setNameDraft(null);
+              }}
+            >
+              <input
+                className={`${ui.field} ${styles.nameInput}`}
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                maxLength={NICKNAME_MAX}
+                placeholder={fallback}
+                aria-label={t('닉네임')}
+                autoFocus
+              />
+              <button type="submit" className={ui.btnDark}>
+                {t('저장')}
+              </button>
+              <button type="button" className={ui.btnSoft} onClick={() => setNameDraft(null)}>
+                {t('취소')}
+              </button>
+              <span className={styles.hint}>{t('비워 두면 {name}(으)로 돌아가요', { name: fallback })}</span>
+            </form>
+          )}
         </section>
 
-        <section className={styles.boxBig}>
+        <div className={styles.counts}>
+          <Count label={t('완성한 글')} n={done} />
+          <Count label={t('쓰다 만 글')} n={drafts} />
+          <Count label={t('메모')} n={memoCount ?? undefined} />
+        </div>
+
+        <section className={styles.tone} aria-labelledby="tone-title">
           <div className={styles.toneHead}>
-            <h1>{t('맛보가 파악한 내 말투')}</h1>
+            <h2 id="tone-title" className={styles.toneTitle}>{t('Bloex가 파악한 내 말투')}</h2>
             {profile?.status === 'ready' && (
-              <span>
-                {entry?.source === 'default' ? t('선택한 기본 문체') : t('블로그 공개 글 {n}개를 읽었어요', { n: profile.post_count })} · {shortDate(profile.created_at)}
-              </span>
+              <p className={styles.toneMeta}>
+                {entry?.source === 'default' ? t('선택한 기본 문체') : t('블로그 공개 글 {n}개를 읽었어요', { n: profile.post_count })} ·{' '}
+                {shortDate(profile.created_at)}
+              </p>
             )}
           </div>
 
           {!loaded ? (
-            <p className={styles.muted}>{t('불러오는 중…')}</p>
+            <p className={ui.muted}>{t('불러오는 중…')}</p>
           ) : profile?.status === 'building' ? (
-            <div className={styles.progress} role="status">
-              <span className={styles.spinner} aria-hidden="true" />
+            <p className={styles.progress} role="status">
+              <span className={ui.spinner} aria-hidden="true" />
               {t('블로그 글 읽는 중 → 말투 정리하는 중')}
-            </div>
+            </p>
           ) : profile?.status === 'failed' ? (
-            <p className={styles.muted}>{t('블로그 글을 읽지 못했어요. 블로그가 공개 상태인지 확인하고 다시 분석해 주세요.')}</p>
+            <p className={ui.muted}>{t('블로그 글을 읽지 못했어요. 블로그가 공개 상태인지 확인하고 다시 분석해 주세요.')}</p>
           ) : toneDraft ? (
             <form id="tone-form" className={styles.toneForm} onSubmit={saveTone}>
               <label className={styles.toneField}>
@@ -198,72 +241,66 @@ export function ProfilePage() {
               <p className={styles.hint}>{t('다음에 글에 반영할 때부터 고친 말투로 써요. [다시 분석하기]를 누르면 새 분석으로 바뀌어요.')}</p>
             </form>
           ) : lines.length === 0 ? (
-            <p className={styles.muted}>{t('아직 분석한 말투가 없어요.')}</p>
+            <p className={ui.muted}>{t('아직 분석한 말투가 없어요.')}</p>
           ) : (
             <>
               {f?.summary && <p className={styles.summary}>{f.summary}</p>}
+              <div className={styles.groups}>
               {(
                 [
                   ['말투', voiceLines],
                   ['글 구조', layoutLines],
-                ] as [string, [string, string][]][]
+                ] as [string, [string, string | string[]][]][]
               )
                 .filter(([, ls]) => ls.length)
                 .map(([title, ls]) => (
-                  <div key={title}>
-                    <h2 className={styles.groupTitle}>{t(title)}</h2>
-                    <ul className={styles.lines}>
+                  <div key={title} className={styles.group}>
+                    <h3 className={styles.groupTitle}>{t(title)}</h3>
+                    <dl className={styles.lines}>
                       {ls.map(([k, x]) => (
-                        <li key={k}>
-                          <b>{t(k)}</b>
-                          <span>{x}</span>
-                        </li>
+                        <div key={k} className={styles.lineItem}>
+                          <dt>{t(k)}</dt>
+                          {Array.isArray(x) ? x.map((one, i) => <dd key={i}>{one}</dd>) : <dd>{x}</dd>}
+                        </div>
                       ))}
-                    </ul>
+                    </dl>
                   </div>
                 ))}
+              </div>
               {profile?.examples?.[0] && (
-                <div className={styles.example}>
-                  <span>{t('내 블로그에서 찾은 이런 문단을 참고해 써요')}</span>
+                <figure className={styles.example}>
+                  <figcaption>{t('내 블로그에서 찾은 이런 문단을 참고해 써요')}</figcaption>
                   <p>{profile.examples[0].excerpt}</p>
-                </div>
+                </figure>
               )}
             </>
           )}
 
-          {error && <p className={styles.error}>{error}</p>}
+          {error && <p className={ui.error}>{error}</p>}
           <div className={styles.actions}>
             {toneDraft ? (
               <>
-                <button type="submit" form="tone-form" className={styles.dark} disabled={busy}>
+                <button type="submit" form="tone-form" className={ui.btnDark} disabled={busy}>
                   {t('저장하기')}
                 </button>
-                <button type="button" className={styles.outline} onClick={() => setToneDraft(null)}>
+                <button type="button" className={ui.btnSoft} onClick={() => setToneDraft(null)}>
                   {t('취소')}
                 </button>
               </>
             ) : (
-              <>
-
-                <Feature name="toneEdit">
-                  <button
-                    type="button"
-                    className={styles.outline}
-                    onClick={startToneEdit}
-                    disabled={profile?.status !== 'ready' || !profile.features}
-                    title={t('변경 내용은 현재 세션에만 적용됩니다')}
-                  >
-                    {t('말투 직접 고치기')}
-                  </button>
-                </Feature>
-              </>
+              <Feature name="toneEdit">
+                <button
+                  type="button"
+                  className={ui.btnSoft}
+                  onClick={startToneEdit}
+                  disabled={profile?.status !== 'ready' || !profile.features}
+                  title={t('변경 내용은 현재 세션에만 적용됩니다')}
+                >
+                  {t('말투 직접 고치기')}
+                </button>
+              </Feature>
             )}
           </div>
-        </section>
-
-        <section className={styles.box}>
-          <h2 className={styles.h2}>{t('최근 글에 나만의 이야기가 많았던 순서')}</h2>
-          <FeatureBlock name="myStory" />
         </section>
 
         <AccountSection />

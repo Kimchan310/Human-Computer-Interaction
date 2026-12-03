@@ -1,4 +1,4 @@
-/** 대화 목록의 메시지 종류 (SPEC 5-1): 내 말풍선, 맛보 질문 카드, 진행 표시, 결과 카드, 일반 안내 */
+/** 대화 목록의 메시지 종류 (SPEC 5-1): 내 말풍선, Bloex 질문 카드, 진행 표시, 결과 카드, 일반 안내 */
 import { useState, type ReactNode } from 'react';
 import type { Starter, ViewItem } from '../../api/convert';
 import { Feature } from '../../components/Feature';
@@ -30,8 +30,8 @@ export function ChatItem({ item, h }: { item: ViewItem; h: Handlers }) {
     case 'note':
       return (
         <div className={styles.bot}>
-          <span className={styles.botName}>{t('맛보')}</span>
-          <p className={styles.noteText}>{item.text}</p>
+          <span className={styles.botName}>Bloex</span>
+          <p className={styles.bubble}>{item.text}</p>
         </div>
       );
     case 'result':
@@ -40,7 +40,7 @@ export function ChatItem({ item, h }: { item: ViewItem; h: Handlers }) {
           <span>{item.text}</span>
           {item.canUndo && (
             <Feature name="undo">
-              <button type="button" className={styles.mini} disabled={h.busy} onClick={() => h.onUndo(item.key)}>
+              <button type="button" className={styles.linkBtn} disabled={h.busy} onClick={() => h.onUndo(item.key)}>
                 {t('되돌리기')}
               </button>
             </Feature>
@@ -56,32 +56,31 @@ function QuestionCard({ item, h }: { item: Extract<ViewItem, { kind: 'question' 
   const [open, setOpen] = useState(false); // 질문 이유는 눌러야 펼쳐진다
   const showReason = item.last && !!item.reason && isOn('questionReason');
   return (
-    <div className={styles.bot}>
-      <span className={styles.botName}>{t('맛보')}</span>
+    <div className={item.last ? styles.botLast : styles.bot}>
       {item.lead && <p className={styles.lead}>{item.lead}</p>}
-      <div className={styles.card}>
+      <span className={styles.botName}>Bloex</span>
+      {/* 마지막 질문만 세이지 테두리 + [질문 이유][건너뛰기] */}
+      <div className={item.last ? styles.cardLast : styles.bubble}>
         <p className={styles.cardText}>{item.text}</p>
         {item.sub && <p className={styles.cardSub}>{item.sub}</p>}
         {item.starter && item.last && h.renderStarter?.(item.starter)}
         {showReason && open && <p className={styles.reason}>{item.reason}</p>}
-        {item.last && !item.starter && (
-          // 힌트 단어는 백엔드가 주지 않아서 줄을 숨긴다 (questionHints 꺼짐)
-          <div className={styles.cardRow}>
-            <div className={styles.cardBtns}>
-              {showReason && (
-                <button type="button" aria-expanded={open} className={open ? styles.miniOn : styles.mini} onClick={() => setOpen(!open)}>
-                  {t('질문 이유')}
-                </button>
-              )}
-              <Feature name="skipQuestion">
-                <button type="button" className={styles.mini} disabled={h.busy} onClick={h.onSkip}>
-                  {t('건너뛰기')}
-                </button>
-              </Feature>
-            </div>
-          </div>
-        )}
       </div>
+      {item.last && !item.starter && (
+        // 힌트 단어는 백엔드가 주지 않아서 줄을 숨긴다 (questionHints 꺼짐)
+        <div className={styles.cardBtns}>
+          {showReason && (
+            <button type="button" aria-pressed={open} className={open ? styles.miniOn : styles.mini} onClick={() => setOpen(!open)}>
+              {t('질문 이유')}
+            </button>
+          )}
+          <Feature name="skipQuestion">
+            <button type="button" className={styles.mini} disabled={h.busy} onClick={h.onSkip}>
+              {t('건너뛰기')}
+            </button>
+          </Feature>
+        </div>
+      )}
     </div>
   );
 }
@@ -92,7 +91,7 @@ function Progress({ item }: { item: Extract<ViewItem, { kind: 'progress' }> }) {
       <div className={styles.progress} role="status">
         <span className={styles.step}>
           <span className={styles.spinner} aria-hidden="true" />
-          {t('맛보가 쓰는 중…')}
+          {t('Bloex가 쓰는 중…')}
         </span>
         {item.slow && <span className={styles.slow}>{t('조금 오래 걸리고 있어요')}</span>}
       </div>
@@ -100,25 +99,27 @@ function Progress({ item }: { item: Extract<ViewItem, { kind: 'progress' }> }) {
   }
   return (
     <div className={styles.progress} role="status">
-      {item.steps.map((s, i) =>
-        i > item.current ? null : (
-          <span key={s} className={styles.step}>
-            {i < item.current ? (
-              <>
-                <span className={styles.check} aria-hidden="true">
-                  ✓
+      <div className={styles.steps}>
+        {item.steps.map((s, i) =>
+          i > item.current ? null : (
+            <span key={s} className={styles.step}>
+              {i > 0 && (
+                <span aria-hidden="true" className={styles.stepDot}>
+                  ·
                 </span>
-                {t(DONE_LABEL[s] ?? '끝났어요')}
-              </>
-            ) : (
-              <>
-                <span className={styles.spinner} aria-hidden="true" />
-                {t(s)}
-              </>
-            )}
-          </span>
-        ),
-      )}
+              )}
+              {i < item.current ? (
+                t(DONE_LABEL[s] ?? '끝났어요')
+              ) : (
+                <>
+                  <span className={styles.spinner} aria-hidden="true" />
+                  {t(s)}
+                </>
+              )}
+            </span>
+          ),
+        )}
+      </div>
       {item.slow && (
         <span className={styles.slow}>
           {item.verySlow ? t('평소보다 오래 걸리고 있어요. 조금만 더 기다려 주세요') : t('조금 오래 걸리고 있어요')}

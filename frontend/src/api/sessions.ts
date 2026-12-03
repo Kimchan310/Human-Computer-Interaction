@@ -20,6 +20,10 @@ export const sendMessage = (id: string, body: MessageBody, o: Slow = {}) =>
 export const writeDraft = (id: string, o: Slow = {}) =>
   request<StateResponse>(`/api/sessions/${id}/draft`, { method: 'POST', llm: true, ...o });
 
+/** 글 반영 뒤 진행도 계산. 꽉 차면 서버가 질문을 끝낸다 (needs_final). 글 반영 응답과 따로 불러 글을 먼저 보여 준다. */
+export const updateProgress = (id: string) =>
+  request<StateResponse>(`/api/sessions/${id}/progress`, { method: 'POST', llm: true });
+
 export const continueSession = (id: string, o: Slow = {}) =>
   request<ReplyResponse>(`/api/sessions/${id}/continue`, { method: 'POST', llm: true, ...o });
 
