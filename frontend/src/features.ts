@@ -48,6 +48,7 @@ export const FEATURES = {
   toneEdit: true,           //   └ 말투 직접 고치기
   blogChange: true,         //   └ 블로그 바꾸기 (말투 다시 분석)
   insight: false,
+  dailyLimit: false,        // 하루 AI 호출 50번 제한 (lib/usage.ts). 켜면 브라우저마다 센다
 } as const;
 
 export type FeatureName = keyof typeof FEATURES;

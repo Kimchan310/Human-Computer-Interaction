@@ -4,6 +4,8 @@
  * 답을 보낼 때 (SPEC 5-5):
  *   진행 "읽는 중" → POST messages → "글에 반영하는 중" → POST draft → 결과 카드 [되돌리기] → 다음 질문 카드
  *   다음 질문은 POST messages 응답에 이미 있지만, 글 반영이 끝날 때까지 숨겨서 위 순서를 지킨다.
+ *   진행도(POST progress)는 LLM을 한 번 더 불러 오래 걸리므로, 글을 보여 준 뒤 뒤에서 받는다.
+ *   꽉 차서 질문이 끝나면(needs_final) 그때 글 전체를 다듬는다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../../api/client';
@@ -66,6 +68,9 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
   stateRef.current = state;
   const busyRef = useRef(false);
   const retryDraftRef = useRef<() => void>(() => {});
+  const finalDraftRef = useRef<() => void>(() => {});
+  /** 글을 바꾸는 요청을 시작할 때마다 늘린다. 그 전에 보낸 진행도 응답(옛 글 기준)은 화면에 덮어쓰지 않는다. */
+  const seqRef = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -114,6 +119,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
       const waiting = photosRef.current.some((p) => p.status === 'active' && p.caption && !placed.has(p.id));
       if (!waiting || !s.article.blocks.some((b) => !isImageBlock(b) && b.text.trim())) return;
       setPlacing(true);
+      seqRef.current++;
       try {
         const r = await photoApi.placePhotos(sessionId, all);
         setState(r.state);
@@ -132,14 +138,39 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     [sessionId, addExtra, flash],
   );
 
+  /**
+   * 진행도: 글 반영이 끝난 뒤 뒤에서 받는다 (기다리지 않음). 그사이 다른 요청이 시작됐으면 버린다
+   * (그 요청의 응답이 더 새 상태를 가져오고, 진행도는 다음 반영 때 다시 계산한다).
+   */
+  const refreshProgress = useCallback(() => {
+    const seq = ++seqRef.current;
+    api
+      .updateProgress(sessionId)
+      .then((r) => {
+        if (seq !== seqRef.current || busyRef.current) return;
+        setState(r.state);
+        if (r.state.needs_final) finalDraftRef.current(); // 진행도가 꽉 차 질문이 끝남 → 글 전체 다듬기
+      })
+      .catch(() => {}); // 진행도는 실패해도 글쓰기는 그대로 (막대만 그대로)
+  }, [sessionId]);
+
+  // 진행도를 받기 전에 새로고침했으면, 글을 불러온 뒤 한 번 받는다
+  const progressCheckedFor = useRef('');
+  useEffect(() => {
+    const s = stateRef.current;
+    if (!s || progressCheckedFor.current === sessionId) return;
+    progressCheckedFor.current = sessionId;
+    const hasText = s.article.blocks.some((b) => !isImageBlock(b) && b.text.trim());
+    if (hasText && (!s.metrics || s.metrics_stale)) refreshProgress();
+  }, [state, sessionId, refreshProgress]);
+
   /** 글 반영. before = 반영 전 글, at = 결과 카드를 넣을 자리 */
   const runDraft = useCallback(
     async (before: BackendBlock[], at: number): Promise<void> => {
       setPending((p) => ({ steps: p?.steps ?? [STEP_APPLY], current: (p?.steps.length ?? 1) - 1, holdFrom: at, slow: false }));
+      seqRef.current++;
       try {
-        let r = await api.writeDraft(sessionId, { onSlow: markSlow, onVerySlow: markVerySlow });
-        // 진행도가 꽉 차서 서버가 방금 질문을 끝냈으면(“글이 완성됐어요!”) 이어서 최종 완성
-        if (r.state.needs_final) r = await api.writeDraft(sessionId, { onSlow: markSlow, onVerySlow: markVerySlow });
+        const r = await api.writeDraft(sessionId, { onSlow: markSlow, onVerySlow: markVerySlow });
         const changes = diffBlocks(before, r.state.article.blocks);
         setState(r.state);
         const final = r.state.finished;
@@ -148,11 +179,12 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
           flash(changes.filter((c) => c.kind !== 'removed').map((c) => c.id));
         }
         await autoPlace(); // 새 문단 뒤에 맞는 사진이 있으면 넣는다
+        refreshProgress(); // 기다리지 않는다: 글과 결과 카드를 먼저 보여 준다
       } catch (e) {
         setFailure({ message: errorText(e), retry: () => retryDraftRef.current() });
       }
     },
-    [sessionId, addExtra, flash, markSlow, markVerySlow, autoPlace],
+    [sessionId, addExtra, flash, markSlow, markVerySlow, autoPlace, refreshProgress],
   );
 
   const retryDraft = useCallback(async () => {
@@ -166,6 +198,19 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     busyRef.current = false;
   }, [runDraft]);
   retryDraftRef.current = () => void retryDraft();
+
+  /** 진행도가 꽉 차서 질문이 끝났을 때(“글이 완성됐어요!”) 글 전체를 다듬는다 */
+  const finalDraft = useCallback(async () => {
+    const s = stateRef.current;
+    if (!s || busyRef.current || !s.needs_final) return;
+    busyRef.current = true;
+    setFailure(null);
+    setPending({ steps: [STEP_APPLY], current: 0, slow: false });
+    await runDraft(s.article.blocks, s.conversation.length);
+    setPending(null);
+    busyRef.current = false;
+  }, [runDraft]);
+  finalDraftRef.current = () => void finalDraft();
 
   /**
    * 응답이 끊겼을 때(시간 초과, 연결 오류) 서버는 이미 처리했을 수 있다.
@@ -196,6 +241,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
       const willApply = (!!userText && body.include !== false) || !!body.stop;
       const steps = willApply ? [STEP_READ, STEP_APPLY] : [STEP_READ];
       setPending({ steps, current: 0, userText, slow: false });
+      seqRef.current++;
       try {
         let next: SessionState;
         try {
@@ -220,7 +266,9 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
         if (next.draft_stale) await runDraft(next.article.blocks, holdFrom);
         return true;
       } catch (e) {
-        const retry = () => void talk(body, userText).then((ok) => ok && userText !== undefined && setInput(''));
+        // 다시 보내기에 성공하면, 입력창에 남아 있는 같은 말만 지운다 (그사이 새로 쓴 말은 둔다)
+        const retry = () =>
+          void talk(body, userText).then((ok) => ok && userText !== undefined && setInput((cur) => (cur.trim() === userText.trim() ? '' : cur)));
         setFailure({ message: errorText(e), retry });
         return false;
       } finally {
@@ -239,6 +287,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     setFailure(null);
     addExtra({ kind: 'note', at: s.conversation.length, text: '다시 물어볼게요.' });
     setPending({ steps: ['다음 질문 고르는 중'], current: 0, slow: false });
+    seqRef.current++;
     try {
       const r = await api.continueSession(sessionId, { onSlow: markSlow, onVerySlow: markVerySlow });
       setState(r.state);
@@ -257,6 +306,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
       if (!s) return;
       setState({ ...s, article: { ...s.article, blocks } }); // 화면에 먼저 반영
       setSavingCount((n) => n + 1);
+      seqRef.current++;
       try {
         const r = await api.putArticle(sessionId, { title: s.article.title, title_locked: s.article.title_locked, blocks });
         // 그사이 글 반영(draft)이 진행 중이면 그 응답이 최신 글을 가져온다
@@ -349,6 +399,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
   const answerPhoto = useCallback(
     async (photoId: string, answer: string | null) => {
       setPhotoQBusy(photoId);
+      seqRef.current++;
       try {
         const r = await photoApi.answerPhotoQuestion(sessionId, photoId, answer === null ? { skip: true } : { answer });
         setState(r.state);

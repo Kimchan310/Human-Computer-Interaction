@@ -2,15 +2,17 @@
  * 3-1 작성 완료 (/posts/:id, SPEC 5-6, 시안 write-3-1-done.html).
  * 완성 글의 한 문장 분석을 저장/내보내기와 독립적으로 표시한다.
  */
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { continueSession, getSession, writeDraft } from '../../api/sessions';
-import type { SessionState } from '../../api/types';
+import { isImageBlock, type SessionState } from '../../api/types';
+import { isOn } from '../../features';
+import { usePhotoUrl } from '../../lib/photoUrl';
 import { FeatureBlock } from '../../components/Feature';
 import { FinalAnalysis } from '../../components/FinalAnalysis';
 import { useAuth } from '../../lib/auth';
 import { ExportPanel } from '../../components/export/ExportPanel';
-import { buildExport, type PhotoPlacement } from '../../lib/naverExport';
+import { imageUrl, type PhotoPlacement } from '../../lib/naverExport';
 import { markDraft } from '../../lib/postMeta';
 import styles from './Done.module.css';
 import { t } from '../../i18n';
@@ -94,11 +96,20 @@ export function DonePage() {
           </div>
           <div className={styles.rule} />
           <div className={styles.blocks}>
-            {buildExport(a, photos).blocks.map((block, i) => block.type === 'paragraph' ?
-              <p key={i}>{block.text}</p> : <figure key={i} style={{ margin: 0 }}>
-                <img src={block.url} alt={block.caption} referrerPolicy="no-referrer" style={{ maxWidth: '100%' }} />
-                {block.caption && <figcaption>{block.caption}</figcaption>}
-              </figure>)}
+            {/* 글 속 사진(올린 사진)은 글 자리 그대로, 내보내기 패널에서 넣은 사진(주소)은 그 문단 뒤에 */}
+            {[{ id: '' }, ...a.blocks].map((block, i) => (
+              <Fragment key={block.id || `b${i}`}>
+                {'text' in block && (isImageBlock(block)
+                  ? isOn('photoUpload') && (block.image_ids ?? []).map((pid) => <UploadedPhoto key={pid} id={pid} />)
+                  : block.text.trim() && <p>{block.text}</p>)}
+                {photos.filter((ph) => ph.after === block.id).map((ph, j) => (
+                  <figure key={`x${j}`} style={{ margin: 0 }}>
+                    <img src={imageUrl(ph.url)} alt={ph.caption} referrerPolicy="no-referrer" style={{ maxWidth: '100%' }} />
+                    {ph.caption && <figcaption>{ph.caption}</figcaption>}
+                  </figure>
+                ))}
+              </Fragment>
+            ))}
             {a.blocks.length === 0 && <p className={styles.muted}>{t('아직 글이 없어요. [더 쓰러 가기]로 이야기를 들려주세요.')}</p>}
           </div>
         </div>
@@ -128,5 +139,16 @@ export function DonePage() {
         </div>
       </aside>
     </main>
+  );
+}
+
+/** 글에 넣은 사진 한 장 (로그인이 필요한 파일이라 blob 주소로 받는다) */
+function UploadedPhoto({ id }: { id: string }) {
+  const url = usePhotoUrl(id, 'full');
+  return (
+    <figure style={{ margin: 0 }}>
+      {url ? <img src={url} alt={t('올린 사진')} style={{ maxWidth: '100%', borderRadius: 8 }} />
+        : <div style={{ aspectRatio: '4 / 3', background: 'var(--line, #eee)', borderRadius: 8 }} aria-label={t('올린 사진')} />}
+    </figure>
   );
 }

@@ -78,7 +78,7 @@ export function EntryPage() {
         <input id="blog-id" autoComplete="off" maxLength={50} placeholder={t('블로그 ID를 입력해 주세요')} value={blogId} onChange={e => setBlogId(e.target.value)} disabled={busy} />
         <button className={styles.primary} disabled={busy} type="submit">{busy ? t('문체를 확인하는 중…') : t('내 문체로 시작하기')}</button>
         <button className={styles.secondary} disabled={busy} type="button" onClick={() => setConfirm(true)}>{t('ID 없이 진행하기')}</button>
-        <p className={styles.note}>{t('블로그 ID는 문체를 찾는 데만 사용해요. 작업 기록은 현재 탭의 세션에 연결되며, 같은 ID를 입력해도 이전 기록은 열리지 않아요.')}</p>
+        <p className={styles.note}>{t('같은 블로그 ID로 들어오면 쓰던 글을 이어서 볼 수 있어요. ID를 아는 사람도 볼 수 있으니 공용 기기에서는 주의해 주세요.')}</p>
       </form>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
     </div>

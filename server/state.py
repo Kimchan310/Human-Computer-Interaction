@@ -144,17 +144,18 @@ class SessionState(BaseModel):
         return self.finished and self.material_count() > 0 and self.final_turns != self.material_count()
 
     def suggest_topic(self) -> Optional[str]:
-        """진행도 아래 제안: 분량은 충분한데 들어가야 할 내용이 빠졌을 때, 빠진 항목 이름 하나.
-        지금 질문하고 있는 항목은 빼고, 참고 글에 많이 나온 항목부터. 지표가 지금 글과 다르면 None."""
+        """진행도 아래 제안: 들어가야 할 내용이 하나라도 빠져 있으면 항상, 빠진 항목 이름 하나.
+        참고 글에 많이 나온 항목부터. 지금 질문하고 있는 항목은 되도록 피하고, 그것만 남았으면 그 항목.
+        분량·지표가 지금 글보다 오래됐는지와 관계없이 마지막으로 계산한 missing을 쓴다."""
         m = self.metrics
-        if not m or m.text_hash != self.article.text_hash() or m.length_ratio < 1 or m.progress >= 1:
+        if not m or not m.missing:
             return None
         cur = self.current_tail.target.strip() if self.current_tail else ""
         for item in m.missing:
             if cur and (item == cur or item.split("/")[0] == cur or cur.split("/")[0] == item):
                 continue
             return item.split("/")[-1]
-        return None
+        return m.missing[0].split("/")[-1]
 
     def skipped_targets(self) -> set:
         return {q.target for q in self.skipped if q.target and q.target != "차별점"}

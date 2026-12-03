@@ -116,7 +116,7 @@ export type SessionState = {
   metrics: BackendMetrics | null;
   metrics_stale: boolean;
   progress: number; // 진행도 0~1 (숫자는 보여 주지 않고 칸으로)
-  suggest_topic: string | null; // 분량은 충분한데 빠진 '들어가야 할 내용' 하나
+  suggest_topic: string | null; // 빠진 '들어가야 할 내용' 중 가장 중요한 것 하나 (커버리지가 꽉 차면 null)
   /** 글 완성 뒤 글에 못 들어간 사진으로 묻는 경험 질문 (예전 응답에는 없음) */
   photo_questions?: PhotoQuestion[];
 };
