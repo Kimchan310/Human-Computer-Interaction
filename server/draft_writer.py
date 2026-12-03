@@ -12,6 +12,7 @@ merge_draft()가 코드로 보장한다:
 from __future__ import annotations
 
 import json
+import re
 from typing import Callable, Optional
 
 from .state import Article, Block, SessionState, new_block_id
@@ -44,6 +45,24 @@ def style_section(profile: Optional[dict]) -> str:
         ],
     }
     return json.dumps(data, ensure_ascii=False, indent=2)
+
+
+def _plain(text: str) -> str:
+    """비교용: 한글·영문·숫자만 남긴다 (띄어쓰기·문장부호·이모지 차이는 무시)."""
+    return re.sub(r"[^가-힣A-Za-z0-9]", "", text)
+
+
+def drop_title_repeat(title: str, blocks: list[Block]) -> list[Block]:
+    """첫 문단이 제목을 그대로 되풀이하면 뺀다. 첫 줄만 제목이면 그 줄만 뺀다. 사용자가 쓴(잠긴) 문단은 두고."""
+    if not blocks or not _plain(title) or blocks[0].locked:
+        return blocks
+    first = blocks[0]
+    if _plain(first.text) == _plain(title):
+        return blocks[1:]
+    head, _, rest = first.text.partition("\n")
+    if _plain(head) == _plain(title) and rest.strip():
+        return [first.model_copy(update={"text": rest.strip()})] + blocks[1:]
+    return blocks
 
 
 def merge_draft(current: Article, output: dict) -> Article:
@@ -85,6 +104,7 @@ def merge_draft(current: Article, output: dict) -> Article:
         result[k] = locked[bid].model_copy()
 
     title = current.title if current.title_locked else ((output.get("title") or "").strip() or current.title)
+    result = drop_title_repeat(title, result)
     return Article(title=title, title_locked=current.title_locked, blocks=result,
                    deleted_texts=list(current.deleted_texts))
 
@@ -117,7 +137,51 @@ def write_draft(s: SessionState, profile: Optional[dict], complete_json: Callabl
         f"<conversation>\n{fmt_conversation(s, for_draft=True)}\n</conversation>\n\n"
         f"<style_profile>\n{style_section(profile)}\n</style_profile>\n\n"
         f"<current_article>\n{json.dumps(current, ensure_ascii=False, indent=1)}\n</current_article>\n\n"
-        f"<deleted_by_user>\n{json.dumps(s.article.deleted_texts, ensure_ascii=False)}\n</deleted_by_user>"
+        f"<deleted_by_user>\n{json.dumps(s.article.deleted_texts, ensure_ascii=False)}\n</deleted_by_user>\n\n"
+        f"<user_requests>\n{json.dumps(s.edit_requests, ensure_ascii=False)}\n</user_requests>"
     )
     system = _load("draft.md") + ("\n\n" + _load("draft_final.md") if final else "")
     return complete_json("draft_final" if final else "draft", system, user, SCHEMA_DRAFT)
+
+
+# ---------------------------------------------------------------- 대화 중 글 수정 부탁
+SCHEMA_EDIT = {
+    "type": "object",
+    "properties": {
+        "reply": {"type": "string"},
+        "title": {"type": "string"},
+        "blocks": SCHEMA_DRAFT["properties"]["blocks"],
+        "removed_texts": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["reply", "title", "blocks", "removed_texts"],
+    "additionalProperties": False,
+}
+
+
+def edit_by_request(s: SessionState, instruction: str, profile: Optional[dict], complete_json: Callable) -> dict:
+    """'○○ 아래로 옮겨줘', '내 말투랑 비슷하게', '○○ 문장은 빼줘' 같은 부탁대로 지금 글을 고친 LLM 출력.
+    병합은 호출하는 쪽에서 최신 글 기준으로 apply_edit_output으로 한다."""
+    from .question_loop import _load
+
+    current = {
+        "title": s.article.title,
+        "title_locked": s.article.title_locked,
+        "blocks": [{"id": b.id, "locked": b.locked, "text": b.text} for b in s.article.blocks],
+    }
+    user = (
+        f"<request>\n{instruction}\n</request>\n\n"
+        f"<style_profile>\n{style_section(profile)}\n</style_profile>\n\n"
+        f"<current_article>\n{json.dumps(current, ensure_ascii=False, indent=1)}\n</current_article>"
+    )
+    system = _load("edit_request.md")
+    return complete_json("edit_request", system, user, SCHEMA_EDIT)
+
+
+def apply_edit_output(current: Article, output: dict) -> Article:
+    """잠긴 문단·제목은 merge_draft가 지킨다. 부탁으로 뺀 내용은 '사용자가 지운 내용'으로 남겨 다시 쓰지 않게 한다."""
+    merged = merge_draft(current, output)
+    for text in output.get("removed_texts", []):
+        text = (text or "").strip()
+        if text and text not in merged.deleted_texts:
+            merged.deleted_texts.append(text)
+    return merged

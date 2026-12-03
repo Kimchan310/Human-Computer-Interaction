@@ -54,6 +54,9 @@
 .toneField { display: grid; grid-template-columns: 140px 1fr; align-items: center; gap: 12px; padding: 8px 0; font-size: 14px; }
 .toneField b { font-weight: 700; }
 .toneForm .hint { margin-top: 8px; }
+.toneGroup { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; }
+.toneGroup legend { padding: 0; margin-bottom: 4px; font-size: 13px; font-weight: 700; color: var(--text-sub); }
+.groupTitle { margin: 16px 0 0; font-size: 13px; font-weight: 700; color: var(--text-sub); }
 
 /* 계정 박스 (비밀번호 바꾸기, 탈퇴) */
 .accountRow { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line3); }

@@ -152,6 +152,28 @@ def fake_complete_json(step: str, system: str, user: str, schema: dict) -> dict:
         title = (answers[0][:18] + " 이야기") if answers else ""
         return {"title": title, "blocks": blocks}
 
+    if step == "edit_intent":
+        message = _between(user, "message").strip()
+        is_edit = bool(re.search(r"옮겨|빼\s?줘|지워|말투|고쳐|바꿔", message)) and not message.endswith(("요.", "어요", "았어요"))
+        return {"is_edit_request": is_edit, "instruction": message if is_edit else None}
+
+    if step == "edit_request":
+        article = json.loads(_between(user, "current_article") or "{}")
+        request = _between(user, "request")
+        blocks = [{"id": b["id"], "text": b["text"]} for b in article.get("blocks", [])]
+        removed = []
+        free = [b for b in article.get("blocks", []) if not b["locked"]]
+        if re.search(r"빼|지워", request) and free:
+            removed = [free[-1]["text"]]
+            blocks = [b for b in blocks if b["id"] != free[-1]["id"]]
+            reply = "말씀하신 부분을 글에서 뺐어요."
+        elif re.search(r"옮겨|아래로|뒤로", request) and len(blocks) > 1:
+            blocks = blocks[1:] + blocks[:1]
+            reply = "첫 문단을 글 아래쪽으로 옮겼어요."
+        else:
+            reply = "데모라서 글은 그대로예요. 실제로는 말씀하신 대로 고쳐요."
+        return {"reply": reply, "title": article.get("title", ""), "blocks": blocks, "removed_texts": removed}
+
     if step == "metrics":
         must = json.loads(_between(user, "must_have") or "[]")
         sentences = [re.sub(r"^\d+\.\s*", "", l) for l in _between(user, "sentences").splitlines() if l.strip()]
@@ -168,10 +190,23 @@ def fake_complete_json(step: str, system: str, user: str, schema: dict) -> dict:
         return {
             "features": {
                 "summary": "친구에게 이야기하듯 가볍고 밝은 해요체. 짧은 문단과 이모지를 자주 쓴다.",
-                "tone": "친근한 해요체", "sentence_endings": ["~했어요", "~더라구요", "~답니다"],
-                "sentence_length": "짧은 문장 위주", "emoji_and_symbols": "문단마다 이모지 하나, ㅋㅋ·ㅎㅎ 사용",
-                "formatting": "한두 문장마다 줄바꿈", "structure": "상황 → 느낀 점 → 다음 다짐",
-                "habits": ["마지막에 다음 계획을 한 줄로 남김"],
+                "voice": {
+                    "tone": "친근한 해요체", "sentence_endings": ["~했어요", "~더라구요", "~답니다"],
+                    "sentence_length": "짧은 문장 위주", "expressions": "느낌표를 자주 쓰고 가끔 ㅋㅋ",
+                    "habits": ["마지막에 다음 계획을 한 줄로 남김"],
+                },
+                "layout": {
+                    "paragraphing": "한두 문장마다 빈 줄로 문단을 나눈다", "image_rhythm": "문단마다 사진 한 장",
+                    "emoji": "문단 끝에 이모지 하나", "hashtags": "쓰지 않음", "self_promotion": "하지 않음",
+                    "place_info": "넣지 않음", "subheadings": "쓰지 않음", "flow": "상황 → 느낀 점 → 다음 다짐",
+                },
+                "scores": {
+                    "formality": {"score": 2, "reason": "해요체지만 친구에게 말하듯 편하다"},
+                    "emotion": {"score": 4, "reason": "감탄과 이모지가 자주 나온다"},
+                    "reader_engagement": {"score": 3, "reason": "가끔 독자에게 추천한다"},
+                    "information_density": {"score": 2, "reason": "정보보다 감상이 많다"},
+                    "humor": {"score": 3, "reason": "ㅋㅋ와 가벼운 농담이 섞인다"},
+                },
             },
             "examples": [{"post_index": int(i), "excerpt": body.split("\n\n")[0]} for i, body in posts[:3]],
         }

@@ -35,6 +35,21 @@ def test_locked_blocks_keep_original_relative_order():
     assert [b.text for b in res.blocks if b.locked] == ["잠금1", "잠금2"]
 
 
+def test_first_block_repeating_title_is_dropped():
+    out = {"title": "성수동 소금빵 맛집 다녀왔어요", "blocks": [
+        {"id": "new", "text": "성수동 소금빵 맛집 다녀왔어요!"}, {"id": "new", "text": "웨이팅 30분 함"}]}
+    assert [b.text for b in merge_draft(art(), out).blocks] == ["웨이팅 30분 함"]
+
+    out["blocks"][0]["text"] = "성수동 소금빵 맛집 다녀왔어요 🥐\n무려 웨이팅 30분"
+    assert merge_draft(art(), out).blocks[0].text == "무려 웨이팅 30분"
+
+
+def test_locked_first_block_same_as_title_is_kept():
+    cur = art(("a", "성수동 소금빵 맛집 다녀왔어요", True))
+    out = {"title": "성수동 소금빵 맛집 다녀왔어요", "blocks": [{"id": "a", "text": ""}]}
+    assert [b.text for b in merge_draft(cur, out).blocks] == ["성수동 소금빵 맛집 다녀왔어요"]
+
+
 def test_title_lock_and_duplicate_ids():
     cur = art(("a", "문단", False), title="내 제목", title_locked=True)
     out = {"title": "AI 제목", "blocks": [{"id": "a", "text": "1"}, {"id": "a", "text": "2"}]}

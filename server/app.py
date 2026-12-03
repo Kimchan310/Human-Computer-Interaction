@@ -15,11 +15,12 @@
     PUT  /api/me/blog      {blog_url, blog_name?}             블로그 바꾸기 (말투 다시 분석)
     DELETE /api/me         {password}                         탈퇴 (모든 데이터 삭제)
     GET  /api/profile,  POST /api/profile/refresh            문체 프로필 ('RE')
-    PUT  /api/profile/features  {tone, habits, ...}          말투 직접 고치기 (보낸 항목만)
+    PUT  /api/profile/features  {summary, voice{..}, layout{..}}  말투·구조 직접 고치기 (보낸 항목만)
     GET/POST /api/memos,  PUT/DELETE /api/memos/{id}   (PUT {text}: 메모 고치기, 처음 쓴 날은 그대로)
     GET/POST /api/sessions                                    작성 세션 목록 / 새 글 (memo_id로 메모에서 시작)
     GET  /api/sessions/{id}
     POST /api/sessions/{id}/messages   {message, stop, skip, include}  답변 → 다음 질문 (include=false: 반영 없이 넘어가기)
+                                       글 수정 부탁("○○ 아래로 옮겨줘")이면 글만 고치고 같은 질문 (응답에 edited: true)
     POST /api/sessions/{id}/draft                             실시간 글 갱신 (질문이 끝났으면 최종 완성)
     PUT  /api/sessions/{id}/article                           사용자가 고친 글 저장 (잠금)
     POST /api/sessions/{id}/metrics                           지표 계산
@@ -43,9 +44,10 @@ from pydantic import BaseModel
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from . import storage  # noqa: E402
-from .draft_writer import apply_user_edit, merge_draft, write_draft  # noqa: E402
+from .draft_writer import (apply_edit_output, apply_user_edit, edit_by_request, merge_draft,  # noqa: E402
+                           write_draft)
 from .metrics import compute_metrics  # noqa: E402
-from .question_loop import QuestionLoop  # noqa: E402
+from .question_loop import QuestionLoop, wants_to_stop  # noqa: E402
 from .state import Article, Block, SessionState  # noqa: E402
 from .style_profile import build_profile, fetch_latest_posts  # noqa: E402
 
@@ -253,16 +255,38 @@ def refresh_profile(tasks: BackgroundTasks, user: dict = Depends(current_user)):
     return {"profile": _start_profile(user, tasks)}
 
 
-class ToneEditRequest(BaseModel):
-    """사용자가 고친 말투. 보낸 항목만 바꾼다 (style_profile.py SCHEMA_PROFILE의 features와 같은 이름)."""
-    summary: Optional[str] = None
+class VoiceEdit(BaseModel):
+    """말투 (style_profile.py VOICE_FIELDS)"""
     tone: Optional[str] = None
     sentence_endings: Optional[List[str]] = None
     sentence_length: Optional[str] = None
-    emoji_and_symbols: Optional[str] = None
-    formatting: Optional[str] = None
-    structure: Optional[str] = None
+    expressions: Optional[str] = None
     habits: Optional[List[str]] = None
+
+
+class LayoutEdit(BaseModel):
+    """구조 (style_profile.py LAYOUT_FIELDS)"""
+    paragraphing: Optional[str] = None
+    image_rhythm: Optional[str] = None
+    emoji: Optional[str] = None
+    hashtags: Optional[str] = None
+    self_promotion: Optional[str] = None
+    place_info: Optional[str] = None
+    subheadings: Optional[str] = None
+    flow: Optional[str] = None
+
+
+class ToneEditRequest(BaseModel):
+    """사용자가 고친 말투·구조. 보낸 항목만 바꾼다 (style_profile.py SCHEMA_PROFILE의 features와 같은 이름)."""
+    summary: Optional[str] = None
+    voice: Optional[VoiceEdit] = None
+    layout: Optional[LayoutEdit] = None
+
+
+def _clean_edit(value):
+    if isinstance(value, list):
+        return [v.strip()[:100] for v in value if v.strip()][:10]
+    return value.strip()[:500]
 
 
 @app.put("/api/profile/features")
@@ -271,11 +295,11 @@ def edit_profile_features(req: ToneEditRequest, user: dict = Depends(current_use
     _not_shared_demo(user)
     changes = {}
     for key, value in req.model_dump(exclude_none=True).items():
-        if isinstance(value, list):
-            value = [v.strip()[:100] for v in value if v.strip()][:10]
+        if isinstance(value, dict):
+            if value:
+                changes[key] = {k: _clean_edit(v) for k, v in value.items()}
         else:
-            value = value.strip()[:500]
-        changes[key] = value
+            changes[key] = _clean_edit(value)
     if not changes:
         raise HTTPException(400, "바꿀 내용이 없어요.")
     profile = storage.update_profile_features(user["id"], changes)
@@ -399,9 +423,26 @@ def _commit_loop(user: dict, working: SessionState) -> SessionState:
 @app.post("/api/sessions/{session_id}/messages")
 def send_message(session_id: str, req: MessageRequest, user: dict = Depends(current_user)):
     working = _load(user, session_id)
+    message = req.message.strip()
+    # 질문에 대한 답이 아니라 글 수정 부탁이면: 질문 루프는 그대로 두고 글만 고친 뒤 같은 질문을 다시 보여 준다
+    if message and req.include and not (req.stop or req.skip or wants_to_stop(message)):
+        instruction = _llm_errors(lambda: loop.detect_edit_request(working, message))
+        if instruction:
+            return _edit_request(user, working, message, instruction)
     reply = _llm_errors(lambda: loop.handle_user_message(working, req.message, stop=req.stop,
                                                                skip=req.skip, include=req.include))
     return {"reply": reply, "state": _commit_loop(user, working).public_view()}
+
+
+def _edit_request(user: dict, working: SessionState, message: str, instruction: str) -> dict:
+    profile = storage.latest_profile(user["id"], ready_only=True)
+    output = _llm_errors(lambda: edit_by_request(working, instruction, profile, complete_json))
+    with session_lock(working.session_id):
+        latest = _load(user, working.session_id)     # LLM이 고치는 동안 사용자가 고친 문단도 잠금 유지
+        latest.article = apply_edit_output(latest.article, output)
+        reply = loop.record_edit_request(latest, message, instruction, output.get("reply", ""))
+        _save(user, latest)
+    return {"reply": reply, "state": latest.public_view(), "edited": True}
 
 
 @app.post("/api/sessions/{session_id}/continue")

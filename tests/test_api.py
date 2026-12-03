@@ -97,11 +97,34 @@ def test_latest_saved_tone_is_used_on_each_draft(monkeypatch):
 
     def writer(step, system, user, schema):
         profile = json.loads(user.split('<style_profile>\n')[1].split('\n</style_profile>')[0])
-        calls.append(profile['features']['tone'])
+        calls.append(profile['features']['voice']['tone'])
         return {'title': '카페', 'blocks': [{'id': 'new', 'text': '커피가 고소했어요.'}]}
 
     monkeypatch.setattr(module, 'complete_json', writer)
     for tone in ['차분한 해요체', '친구에게 말하듯 반말']:
-        assert client.put('/api/profile/features', json={'tone': tone}, headers=headers).status_code == 200
+        assert client.put('/api/profile/features', json={'voice': {'tone': tone}}, headers=headers).status_code == 200
         assert client.post(f'/api/sessions/{sid}/draft', headers=headers).status_code == 200
     assert calls == ['차분한 해요체', '친구에게 말하듯 반말']
+
+def test_edit_request_changes_article_and_reasks_question():
+    token = client.post("/api/auth/demo").json()["token"]
+    sid = client.post("/api/sessions", json={}, headers=auth(token)).json()["state"]["session_id"]
+    client.post(f"/api/sessions/{sid}/messages", json={"message": "성수동 카페에 토요일에 갔어요"}, headers=auth(token))
+    client.post(f"/api/sessions/{sid}/messages", json={"message": "조명이 노랗고 따뜻해서 오래 앉아 있었어요"},
+                headers=auth(token))
+    st = client.post(f"/api/sessions/{sid}/draft", headers=auth(token)).json()["state"]
+    before = [b["text"] for b in st["article"]["blocks"]]
+    question = st["current_question"]["question"]
+    assert len(before) >= 2
+
+    r = client.post(f"/api/sessions/{sid}/messages", json={"message": "마지막 문장은 빼줘"}, headers=auth(token)).json()
+    st = r["state"]
+    assert r["edited"] and r["reply"].endswith(question)
+    assert st["conversation"][-2]["kind"] == "request" and not st["draft_stale"]
+    assert [b["text"] for b in st["article"]["blocks"]] == before[:-1]
+    assert before[-1] in st["article"]["deleted_texts"]
+
+    # 일반 답변은 그대로 질문 루프로
+    r = client.post(f"/api/sessions/{sid}/messages", json={"message": "직원분이 친절하게 설명해 주셨어요"},
+                    headers=auth(token)).json()
+    assert "edited" not in r and r["state"]["draft_stale"]

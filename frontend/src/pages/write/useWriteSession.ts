@@ -161,6 +161,12 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
         const holdFrom = body.stop ? conv.length : lastUser + 1;
         setPending({ steps, current: steps.length - 1, holdFrom, slow: false });
         setState(next);
+        // 글 수정 부탁("○○ 아래로 옮겨줘")은 서버가 이 요청에서 바로 글을 고친다 → 결과 카드 [되돌리기]
+        const edited = diffBlocks(before.article.blocks, next.article.blocks);
+        if (edited.length > 0) {
+          addExtra({ kind: 'result', at: holdFrom, text: resultText(edited, false), changes: edited, undone: false });
+          flash(edited.filter((c) => c.kind !== 'removed').map((c) => c.id));
+        }
         if (next.draft_stale) await runDraft(next.article.blocks, holdFrom);
         return true;
       } catch (e) {
@@ -172,7 +178,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
         busyRef.current = false;
       }
     },
-    [sessionId, markSlow, markVerySlow, runDraft, recover],
+    [sessionId, markSlow, markVerySlow, runDraft, recover, addExtra, flash],
   );
 
   /** 질문 멈춘 뒤 다시 받기: "더 쓰러 가기"(POST continue). 글에 빠진 주제부터 다시 묻는다. */

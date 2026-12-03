@@ -23,7 +23,7 @@ export type AuthResponse = { token: string; user: User; profile: Profile };
 export type BackendMessage = {
   role: 'user' | 'assistant';
   content: string;
-  kind: 'normal' | 'memo' | 'skip';
+  kind: 'normal' | 'memo' | 'skip' | 'request'; // request: 답이 아니라 글 수정 부탁
   include: boolean;
   empathy: string;
   reason: string | null;
