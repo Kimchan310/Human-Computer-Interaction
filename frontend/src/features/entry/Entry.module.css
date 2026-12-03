@@ -1,0 +1,16 @@
+.page { min-height: 100vh; padding: 48px 20px; background: var(--green-faint); display: flex; flex-direction: column; align-items: center; }
+.brand { font-size: 20px; font-weight: 800; }
+.panel { margin-top: 24px; width: min(100%, 680px); padding: 32px; border-radius: 18px; background: var(--white); }
+.panel form { display: flex; flex-direction: column; gap: 12px; }
+.panel input { min-height: 46px; padding: 12px; border: 1px solid var(--line2); border-radius: 8px; }
+.primary, .secondary { padding: 12px 18px; border-radius: 8px; margin: 12px 8px 0 0; cursor: pointer; }
+.primary { border: 0; background: var(--charcoal); color: var(--white); font-weight: 700; }
+.secondary { border: 1px solid var(--line2); background: var(--white); }
+.primary:disabled { opacity: .4; cursor: not-allowed; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 20px 0; }
+.option { display: flex; flex-direction: column; gap: 12px; padding: 20px; text-align: left; border: 2px solid var(--line2); background: var(--white); border-radius: 12px; cursor: pointer; }
+.selected { composes: option; border-color: var(--charcoal); background: var(--green-faint); }
+.note { font-size: 13px; line-height: 1.7; color: var(--text-sub); }
+.error { color: var(--error); }
+.dialog { max-width: 480px; border: 0; border-radius: 16px; padding: 28px; line-height: 1.6; }
+.dialog::backdrop { background: #0006; }

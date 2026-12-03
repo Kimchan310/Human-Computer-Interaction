@@ -2,8 +2,7 @@
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { TopBar } from './components/TopBar';
 import { useAuth } from './lib/auth';
-import { LoginPage } from './pages/auth/LoginPage';
-import { SignupPage } from './pages/auth/SignupPage';
+import { EntryPage } from './features/entry/EntryPage';
 import { DonePage } from './pages/done/DonePage';
 import { HomePage } from './pages/home/HomePage';
 import { MemoPage } from './pages/memo/MemoPage';
@@ -17,10 +16,10 @@ import { t } from './i18n';
 
 /** 로그인 후 화면: 상단 바 + 내용. 앱 전체는 100vh로 고정하고 칸 안쪽만 스크롤한다 (SPEC 1장). */
 function RequireAuth() {
-  const { user, ready } = useAuth();
+  const { user, ready, entry } = useAuth();
   const location = useLocation();
   if (!ready) return null;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user || entry?.status !== 'ready') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return (
     <div style={{ height: '100vh', minHeight: 680, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <TopBar />
@@ -32,8 +31,8 @@ function RequireAuth() {
 export function App() {
   return (
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/login" element={<EntryPage />} />
+      <Route path="/signup" element={<Navigate to="/login" replace />} />
       <Route element={<RequireAuth />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/write" element={<StartPage />} />

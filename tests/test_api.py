@@ -1,3 +1,4 @@
+from tests.entry_helpers import enter
 """API 전체 흐름 (데모 모드: 가짜 LLM, 임시 DB)"""
 
 from fastapi.testclient import TestClient
@@ -12,17 +13,15 @@ def auth(token):
 
 
 def test_signup_login_profile_memo_and_writing_flow():
-    r = client.post("/api/auth/signup", json={"email": "a@b.co", "password": "password1", "blog_name": "내 블로그",
-                                              "blog_url": "https://blog.naver.com/someone"})
+    r = enter(client)
     assert r.status_code == 200, r.text
     token = r.json()["token"]
     # 백그라운드 작업(문체 프로필)은 TestClient에서 응답 직후 실행됨
     profile = client.get("/api/profile", headers=auth(token)).json()["profile"]
     assert profile["status"] == "ready" and profile["examples"]
 
-    assert client.post("/api/auth/signup", json={"email": "a@b.co", "password": "password1", "blog_name": "x",
-                                                 "blog_url": "https://blog.naver.com/x"}).status_code == 409
-    assert client.post("/api/auth/login", json={"email": "a@b.co", "password": "wrongpass"}).status_code == 401
+    assert client.post("/api/auth/signup", json={}).status_code == 404
+    assert client.post("/api/auth/login", json={}).status_code == 404
     assert client.get("/api/me").status_code == 401
 
     memo = client.post("/api/memos", json={"text": "비 오는 날 간 카페"}, headers=auth(token)).json()["memo"]
@@ -73,9 +72,8 @@ def test_signup_login_profile_memo_and_writing_flow():
 
 
 def test_demo_login_and_other_users_data_is_hidden():
-    t1 = client.post("/api/auth/demo").json()["token"]
-    t2 = client.post("/api/auth/signup", json={"email": "c@d.co", "password": "password1", "blog_name": "b",
-                                               "blog_url": "https://blog.naver.com/other"}).json()["token"]
+    t1 = enter(client).json()["token"]
+    t2 = enter(client).json()["token"]
     sid = client.post("/api/sessions", json={}, headers=auth(t1)).json()["state"]["session_id"]
     assert client.get(f"/api/sessions/{sid}", headers=auth(t2)).status_code == 404
     memo = client.post("/api/memos", json={"text": "비밀 메모"}, headers=auth(t1)).json()["memo"]
@@ -86,10 +84,7 @@ def test_latest_saved_tone_is_used_on_each_draft(monkeypatch):
     from server import app as module
     import json
 
-    token = client.post('/api/auth/signup', json={
-        'email': 'tone-test@example.com', 'password': 'password1',
-        'blog_name': '말투 테스트', 'blog_url': 'https://blog.naver.com/tone_test',
-    }).json()['token']
+    token = enter(client).json()['token']
     headers = auth(token)
     sid = client.post('/api/sessions', json={}, headers=headers).json()['state']['session_id']
     client.post(f'/api/sessions/{sid}/messages', json={'message': '창가에서 고소한 커피를 마셨어요'}, headers=headers)
@@ -109,7 +104,7 @@ def test_latest_saved_tone_is_used_on_each_draft(monkeypatch):
     assert calls == ['차분한 해요체', '친구에게 말하듯 반말']
 
 def test_edit_request_changes_article_and_reasks_question():
-    token = client.post("/api/auth/demo").json()["token"]
+    token = enter(client).json()["token"]
     sid = client.post("/api/sessions", json={}, headers=auth(token)).json()["state"]["session_id"]
     client.post(f"/api/sessions/{sid}/messages", json={"message": "성수동 카페에 토요일에 갔어요"}, headers=auth(token))
     client.post(f"/api/sessions/{sid}/messages", json={"message": "조명이 노랗고 따뜻해서 오래 앉아 있었어요"},
@@ -136,7 +131,7 @@ def test_draft_returns_progress_and_completes_when_full(monkeypatch):
     import server.app as app_module
     from server.state import Metrics
 
-    token = client.post("/api/auth/demo").json()["token"]
+    token = enter(client).json()["token"]
     sid = client.post("/api/sessions", json={}, headers=auth(token)).json()["state"]["session_id"]
     client.post(f"/api/sessions/{sid}/messages", json={"message": "성수동 카페에 토요일에 갔어요"}, headers=auth(token))
     st = client.post(f"/api/sessions/{sid}/draft", headers=auth(token)).json()["state"]

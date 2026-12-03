@@ -1,3 +1,4 @@
+from tests.entry_helpers import enter
 import threading
 import time
 from fastapi.testclient import TestClient
@@ -9,7 +10,7 @@ client = TestClient(module.app)
 
 
 def create():
-    token = client.post('/api/auth/demo').json()['token']
+    token = enter(client).json()['token']
     headers = {'Authorization': f'Bearer {token}'}
     sid = client.post('/api/sessions', json={}, headers=headers).json()['state']['session_id']
     body = {'title':'카페', 'blocks':[{'id':'test', 'text':'창가에 햇빛이 들어왔어요. 커피 향이 오래 남았어요.', 'locked':True}]}

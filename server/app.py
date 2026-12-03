@@ -7,14 +7,13 @@
     python -m rag.build_index             # 공통 DB 벡터 인덱스 (최초 1회)
     uvicorn server.app:app --reload --port 8000
 
-    키 없이 화면만 돌려 보려면:  DEMO_MODE=1 uvicorn server.app:app --port 8000
+    DEMO_MODE=1은 글쓰기만 모의 실행한다. 신규 개인 문체 생성에는 실제 LLM 설정이 필요하다.
 
-주요 API (로그인 후 Authorization: Bearer <token>)
-    POST /api/auth/signup | login | demo | logout,  GET /api/me
-    POST /api/me/password  {current_password, new_password}   비밀번호 바꾸기
-    PUT  /api/me/blog      {blog_url, blog_name?}             블로그 바꾸기 (말투 다시 분석)
-    DELETE /api/me         {password}                         탈퇴 (모든 데이터 삭제)
-    GET  /api/profile,  POST /api/profile/refresh            문체 프로필 ('RE')
+주요 API (문체 선택 후 Authorization: Bearer <token>)
+    POST /api/entry/start, GET /api/entry, POST /api/entry/retry
+    GET /api/entry/defaults, POST /api/entry/default           기본 문체 선택
+    POST /api/auth/logout, GET /api/me                       세션 종료/복원
+    GET /api/profile                                        적용 문체 프로필
     PUT  /api/profile/features  {summary, voice{..}, layout{..}}  말투·구조 직접 고치기 (보낸 항목만)
     GET/POST /api/memos,  PUT/DELETE /api/memos/{id}   (PUT {text}: 메모 고치기, 처음 쓴 날은 그대로)
     GET/POST /api/sessions                                    작성 세션 목록 / 새 글 (memo_id로 메모에서 시작)
@@ -61,7 +60,7 @@ from .draft_writer import (apply_edit_output, apply_user_edit, edit_by_request, 
 from .metrics import compute_metrics, length_target  # noqa: E402
 from .question_loop import QuestionLoop, wants_to_stop  # noqa: E402
 from .state import Article, Block, SessionState  # noqa: E402
-from .style_profile import build_profile, fetch_latest_posts  # noqa: E402
+from .style_profile import fetch_latest_posts  # noqa: E402
 
 DEMO_MODE = os.getenv("DEMO_MODE") == "1"
 
@@ -104,167 +103,51 @@ def session_lock(session_id: str) -> threading.Lock:
 
 
 # ================================================================ 인증
-def current_user(authorization: str = Header(default="")) -> dict:
+def session_user(authorization: str = Header(default="")) -> dict:
     token = authorization.removeprefix("Bearer ").strip()
     user = storage.user_for_token(token) if token else None
     if user is None:
-        raise HTTPException(401, "로그인이 필요해요.")
+        raise HTTPException(401, "시작 화면에서 문체 프로필을 선택해 주세요.")
     user["token"] = token
     return user
 
 
-class SignupRequest(BaseModel):
-    email: str
-    password: str
-    blog_name: str
-    blog_url: str
+from .entry import store as entry_store
+from .entry.api import make_router as entry_router
+entry_store.init_db()
+from .llm import complete_json as entry_complete_json
+app.include_router(entry_router(session_user, entry_complete_json))
 
 
-class LoginRequest(BaseModel):
-    email: str
-    password: str
-
-
-BLOG_URL = re.compile(r"^https://(m\.)?blog\.naver\.com/[A-Za-z0-9_-]+/?$")
-
-
-def _auth_response(user: dict) -> dict:
-    return {"token": storage.issue_token(user["id"]), "user": user, "profile": storage.latest_profile(user["id"])}
-
-
-def _start_profile(user: dict, tasks: BackgroundTasks) -> dict:
-    profile_id = storage.start_profile(user["id"])
-    fetch = demo_posts if user.get("is_demo") else fetch_posts
-    tasks.add_task(build_profile, user, profile_id, complete_json, fetch)
-    return storage.latest_profile(user["id"])
-
-
-def demo_posts(blog_url: str = "") -> list:
-    from . import demo
-    return demo.sample_posts()
-
-
-@app.post("/api/auth/signup")
-def signup(req: SignupRequest, tasks: BackgroundTasks):
-    email = req.email.strip().lower()
-    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
-        raise HTTPException(400, "이메일 형식을 확인해주세요.")
-    if len(req.password) < 8:
-        raise HTTPException(400, "비밀번호는 8자 이상이어야 해요.")
-    if not req.blog_name.strip() or not BLOG_URL.match(req.blog_url.strip()):
-        raise HTTPException(400, "블로그 이름과 네이버 블로그 메인화면 링크를 정확히 입력해주세요.")
-    try:
-        user = storage.create_user(email, req.password, req.blog_name.strip(), req.blog_url.strip())
-    except storage.AuthError as e:
-        raise HTTPException(409, str(e))
-    res = _auth_response(user)
-    res["profile"] = _start_profile(user, tasks)     # 가입하면 바로 문체 프로필 만들기 시작
-    return res
-
-
-@app.post("/api/auth/login")
-def login(req: LoginRequest):
-    try:
-        user = storage.check_password(req.email.strip().lower(), req.password)
-    except storage.AuthError as e:
-        raise HTTPException(401, str(e))
-    return _auth_response(user)
-
-
-@app.post("/api/auth/demo")
-def demo_login(tasks: BackgroundTasks):
-    user = storage.find_user_by_email(DEMO_EMAIL)
-    if user is None:
-        user = storage.create_user(DEMO_EMAIL, secrets.token_urlsafe(16), "데모 블로그",
-                                   "https://blog.naver.com/demo", is_demo=True)
-    res = _auth_response(user)
-    if res["profile"] is None:
-        res["profile"] = _start_profile(user, tasks)
-    return res
+def current_user(user: dict = Depends(session_user)) -> dict:
+    state = entry_store.resolve(user["id"])
+    if state["status"] != "ready":
+        raise HTTPException(403, "먼저 문체 프로필을 선택해 주세요.")
+    return user
 
 
 @app.post("/api/auth/logout")
-def logout(user: dict = Depends(current_user)):
+def logout(user: dict = Depends(session_user)):
     storage.revoke_token(user["token"])
     return {"ok": True}
 
 
 @app.get("/api/me")
-def me(user: dict = Depends(current_user)):
+def me(user: dict = Depends(session_user)):
+    entry = entry_store.resolve(user["id"])
     return {"user": {k: v for k, v in user.items() if k != "token"}, "profile": storage.latest_profile(user["id"]),
-            "demo_mode": DEMO_MODE}
+            "demo_mode": DEMO_MODE, "entry": entry}
 
 
-# ================================================================ 계정 설정
-# 비밀번호가 틀리면 401이 아니라 400으로 답한다 (401은 화면에서 '로그인 풀림'으로 처리하기 때문).
+# 기존 비밀번호/공유 데모/계정 변경 진입 API는 더 이상 제공하지 않는다.
 def _not_shared_demo(user: dict):
     if user.get("is_demo"):
-        raise HTTPException(403, "함께 쓰는 데모 계정은 바꿀 수 없어요.")
+        raise HTTPException(403, "공유 데모 프로필은 바꿀 수 없어요.")
 
 
-class PasswordRequest(BaseModel):
-    current_password: str
-    new_password: str
-
-
-class BlogRequest(BaseModel):
-    blog_url: str
-    blog_name: Optional[str] = None
-
-
-class DeleteAccountRequest(BaseModel):
-    password: str
-
-
-@app.post("/api/me/password")
-def change_password(req: PasswordRequest, user: dict = Depends(current_user)):
-    _not_shared_demo(user)
-    if len(req.new_password) < 8:
-        raise HTTPException(400, "비밀번호는 8자 이상이어야 해요.")
-    try:
-        storage.change_password(user["id"], req.current_password, req.new_password, keep_token=user["token"])
-    except storage.AuthError as e:
-        raise HTTPException(400, str(e))
-    return {"ok": True}
-
-
-@app.put("/api/me/blog")
-def change_blog(req: BlogRequest, tasks: BackgroundTasks, user: dict = Depends(current_user)):
-    """블로그 주소를 바꾸고 새 블로그로 말투를 다시 분석한다."""
-    _not_shared_demo(user)
-    url = req.blog_url.strip()
-    if not BLOG_URL.match(url):
-        raise HTTPException(400, "네이버 블로그 메인화면 링크를 정확히 입력해주세요.")
-    latest = storage.latest_profile(user["id"])
-    if latest and latest["status"] == "building":
-        raise HTTPException(409, "말투를 분석하는 중이에요. 끝난 뒤에 바꿔 주세요.")
-    blog_name = (req.blog_name or "").strip() or url.rstrip("/").rsplit("/", 1)[-1]
-    updated = storage.update_blog(user["id"], blog_name, url)
-    return {"user": updated, "profile": _start_profile(updated, tasks)}
-
-
-@app.delete("/api/me")
-def delete_account(req: DeleteAccountRequest, user: dict = Depends(current_user)):
-    _not_shared_demo(user)
-    try:
-        storage.delete_user(user["id"], req.password)
-    except storage.AuthError as e:
-        raise HTTPException(400, str(e))
-    return {"ok": True}
-
-
-# ================================================================ 문체 프로필
 @app.get("/api/profile")
 def get_profile(user: dict = Depends(current_user)):
     return {"profile": storage.latest_profile(user["id"])}
-
-
-@app.post("/api/profile/refresh")
-def refresh_profile(tasks: BackgroundTasks, user: dict = Depends(current_user)):
-    latest = storage.latest_profile(user["id"])
-    if latest and latest["status"] == "building":
-        return {"profile": latest}
-    return {"profile": _start_profile(user, tasks)}
 
 
 class VoiceEdit(BaseModel):
@@ -710,7 +593,7 @@ def photo_file(photo_id: str, size: Literal["full", "thumb"], user: dict = Depen
 
 @app.get("/healthz")
 def healthz():
-    return {"ok": True, "demo_mode": DEMO_MODE}
+    return {"ok": True, "demo_mode": DEMO_MODE, "entry": entry}
 
 
 # 완성 글 분석은 저장/글 생성 요청과 분리하여 백그라운드 실행한다.

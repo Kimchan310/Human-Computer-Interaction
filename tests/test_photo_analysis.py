@@ -1,3 +1,4 @@
+from tests.entry_helpers import enter
 """사진 3단계: 비슷한 사진 묶기, 흐림·어두움, 사진 설명(가짜 Claude), 업로드 뒤 백그라운드 정리"""
 
 import io
@@ -109,8 +110,7 @@ def jpeg(img: Image.Image, when=None) -> bytes:
 
 
 def test_upload_runs_grouping_and_captions():
-    token = client.post("/api/auth/signup", json={"email": f"pa{uuid.uuid4().hex[:6]}@b.co", "password": "password1",
-                                                  "blog_name": "b", "blog_url": "https://blog.naver.com/p"}).json()["token"]
+    token = enter(client).json()["token"]
     h = {"Authorization": f"Bearer {token}"}
     sid = client.post("/api/sessions", json={}, headers=h).json()["state"]["session_id"]
     files = [("files", ("a1.jpg", jpeg(pattern(1, (1200, 900)), "2026:11:30 19:00:00"), "image/jpeg")),
