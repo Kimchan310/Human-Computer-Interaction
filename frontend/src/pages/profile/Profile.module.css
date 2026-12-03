@@ -1,69 +1,60 @@
-/* 프로필 · 설정 공통 틀 (SPEC 9장): 상단 바 아래 세이지 배경, 가운데 흰 박스, 최대 880px */
-.scroll { flex: 1; min-height: 0; overflow-y: auto; }
-.wrap { width: 100%; max-width: 880px; margin: 0 auto; padding: 28px 20px 40px; display: flex; flex-direction: column; gap: 14px; }
-.box { background: var(--white); border-radius: 10px; padding: 22px 26px; display: flex; flex-direction: column; gap: 12px; }
-.boxBig { composes: box; padding: 28px 30px; gap: 16px; }
-.h2 { margin: 0; font-size: 16px; font-weight: 800; }
-.muted { margin: 0; font-size: 14px; line-height: 1.7; color: var(--text-sub); }
-.error { margin: 0; font-size: 13px; color: var(--error); }
+/* 프로필 (DESIGN.md 6장) */
+.hint { margin: 0; font-size: 12px; color: var(--muted); }
 
+/* 내 정보 한 줄 */
 .me { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .avatar {
-  width: 52px; height: 52px; border-radius: 50%; background: var(--sage); font-size: 20px; font-weight: 800;
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%; background: var(--green-soft); color: var(--green-ink);
+  font-size: 20px; font-weight: 700; display: flex; align-items: center; justify-content: center;
 }
-.meText { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
-.meText b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; }
-.blogRow { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-sub); }
-.small { height: 28px; padding: 0 10px; border: 1px solid var(--line2); border-radius: 6px; background: var(--white); font-size: 12px; }
-.counts { display: flex; gap: 22px; }
-.count { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--text-sub); }
-.count b { font-size: 20px; color: var(--charcoal); }
+.meText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.meText b { font-size: 17px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.meText span { font-size: 14px; color: var(--muted); }
+.inlineForm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: -8px; }
+.inlineInput { width: 280px; height: 40px; }
 
+/* 숫자 3개: 구분선으로 나눈 한 줄 */
+.counts { display: flex; border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); }
+.count { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: 16px 20px; font-size: 13px; color: var(--muted); }
+.count + .count { border-left: 1px solid var(--line); }
+.count b { font-size: 24px; font-weight: 700; color: var(--ink); }
+
+/* blow가 파악한 내 말투 */
+.tone { display: flex; flex-direction: column; gap: 16px; }
 .toneHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.toneHead h1 { margin: 0; font-size: 20px; font-weight: 800; }
-.toneHead span { font-size: 12px; color: var(--text-sub2); }
-.summary { margin: 0; font-size: 15px; line-height: 1.7; }
-.lines { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
-.lines li { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line3); font-size: 14px; line-height: 1.6; }
-.lines li:last-child { border-bottom: 0; }
-.lines b { font-weight: 700; }
-.example { background: var(--question-bg); border-radius: 8px; padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; }
-.example span { font-size: 12px; color: var(--text-sub); }
-.example p { margin: 0; font-family: var(--font-blog); font-size: 15px; line-height: 1.9; text-align: center; white-space: pre-line; }
-.progress { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-sub); }
-.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--charcoal); animation: spin 0.8s linear infinite; }
-.actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.dark { height: 40px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--charcoal); color: var(--white); font-size: 14px; font-weight: 700; }
-.dark:disabled { opacity: 0.4; }
-.outline { height: 40px; padding: 0 16px; border: 1px solid var(--sage-point); border-radius: 8px; background: var(--white); font-size: 14px; }
-.small:disabled, .outline:disabled { opacity: 0.4; cursor: not-allowed; }
-.smallDark { composes: small; border-color: var(--charcoal); background: var(--charcoal); color: var(--white); font-weight: 700; }
-.smallDark:disabled { opacity: 0.4; }
-.hint { margin: 0; font-size: 12px; color: var(--text-sub2); }
+.toneHead span { font-size: 12px; color: var(--muted); }
+.summary { margin: 0; font-size: 16px; line-height: 1.7; }
+.lines { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.lines li { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px; line-height: 1.6; }
+.lines b { font-weight: 600; color: var(--ink-2); }
+.example { margin: 0; padding: 14px 18px; border-radius: 14px; background: var(--green-faint); display: flex; flex-direction: column; gap: 8px; }
+.example figcaption { font-size: 12px; color: var(--green-ink); }
+.example p { margin: 0; font-size: 15px; line-height: 1.85; white-space: pre-line; }
+.progress { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
-/* 블로그 바꾸기 · 말투 고치기 · 계정 설정 입력 */
-.input {
-  height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--white);
-  font-size: 14px; color: var(--charcoal); min-width: 0;
-}
-.input:focus { outline: 2px solid var(--sage-point); outline-offset: -1px; border-color: transparent; }
-.inlineForm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
-.inlineForm .input { width: 260px; height: 30px; font-size: 13px; }
 .toneForm { display: flex; flex-direction: column; }
-.toneField { display: grid; grid-template-columns: 140px 1fr; align-items: center; gap: 12px; padding: 8px 0; font-size: 14px; }
-.toneField b { font-weight: 700; }
+.toneField { display: grid; grid-template-columns: 140px 1fr; align-items: center; gap: 12px; padding: 6px 0; font-size: 14px; }
+.toneField b { font-weight: 600; }
+.input {
+  height: 40px; padding: 0 16px; border: 1px solid var(--line-input); border-radius: 999px; background: var(--bg); font-size: 14px; color: var(--ink); min-width: 0;
+}
+.input:focus { outline: none; border-color: var(--green-focus); box-shadow: var(--ring); }
 .toneForm .hint { margin-top: 8px; }
 
-/* 계정 박스 (비밀번호 바꾸기, 탈퇴) */
-.accountRow { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line3); }
-.accountHead { display: flex; align-items: center; gap: 12px; font-size: 14px; }
-.accountHead b { width: 120px; font-weight: 700; }
+/* 계정 설정: 구분선 아래 목록 */
+.account { margin-top: 8px; }
+.accountTitle { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--muted); }
+.accountRow { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); }
+.accountRow:first-of-type { border-top-color: var(--line-strong); }
+.accountHead { display: flex; align-items: center; gap: 12px; font-size: 15px; }
+.accountHead b { width: 120px; font-weight: 600; }
 .accountHead .hint { flex: 1; }
 .accountHead > button { margin-left: auto; }
-.accountForm { display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
-.accountForm .input { height: 36px; font-size: 13px; }
-.warn { margin: 0; font-size: 13px; line-height: 1.6; color: var(--error); }
-.danger { composes: small; border-color: var(--error); color: var(--error); }
-.dangerFill { composes: small; border-color: var(--error); background: var(--error); color: var(--white); font-weight: 700; }
-.dangerFill:disabled { opacity: 0.4; cursor: not-allowed; }
+.accountForm { display: flex; flex-direction: column; gap: 8px; max-width: 380px; }
+.warn { margin: 0; font-size: 13px; line-height: 1.6; color: var(--danger); }
+
+@media (max-width: 760px) {
+  .lines li, .toneField { grid-template-columns: 1fr; gap: 4px; }
+  .inlineInput { width: 100%; }
+}

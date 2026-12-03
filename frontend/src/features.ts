@@ -11,7 +11,7 @@ export const FEATURES = {
   sampleTour: false,        // 내 글 - 예시 글 읽기 전용으로 보기
 
   // 글쓰기 - 대화
-  chatQuestionLoop: true,   // 맛보 질문 받기 (Step1–5)
+  chatQuestionLoop: true,   // blow 질문 받기 (Step1–5)
   applyAnswerToPost: true,  // 답을 글에 반영 (POST draft)
   questionHints: false,     // 질문 아래 힌트 단어 (백엔드가 힌트를 주지 않음)
   questionReason: true,     // [질문 이유]

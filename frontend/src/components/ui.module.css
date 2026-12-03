@@ -1,0 +1,94 @@
+/* 공통 부품 (design/blow/DESIGN.md 4장): 알약 입력창, 세그먼트 탭, 목록 행, 알약 버튼, 화면 제목, 세이지 번짐 */
+
+/* ---- 화면 틀: 사이드바 오른쪽 내용 (메모·내 글·글쓰기 시작·프로필) */
+.page { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; position: relative; }
+.column { position: relative; max-width: 860px; margin: 0 auto; padding: 64px 40px 80px; display: flex; flex-direction: column; gap: 24px; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.title { margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.04em; }
+.count { font-size: 14px; color: var(--muted); }
+.muted { margin: 0; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.error { margin: 0; font-size: 13px; color: var(--danger); }
+.empty { margin: 0; padding: 32px 0; text-align: center; font-size: 15px; color: var(--muted); }
+
+/* ---- 세이지 번짐 (움직이지 않음) */
+.blob { position: absolute; border-radius: 50%; filter: blur(110px); pointer-events: none; }
+.blobCorner { composes: blob; width: 520px; height: 380px; right: -80px; top: -160px; background: var(--sage); opacity: 0.6; }
+
+/* ---- 알약 입력창 */
+.pillForm {
+  position: relative; margin: 0; display: flex; align-items: center; gap: 8px; padding: 7px 7px 7px 22px;
+  border-radius: 999px; background: var(--bg); border: 1px solid var(--line-input); box-shadow: var(--shadow-input);
+  transition: box-shadow 0.25s, border-color 0.25s;
+}
+.pillForm:focus-within { border-color: var(--green-focus); box-shadow: var(--ring), var(--shadow-input); }
+.pillInput { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 16px; color: var(--ink); padding: 12px 0; }
+.pillInput:focus { outline: none; }
+.pillInput::placeholder { color: var(--muted); }
+.pillSubmit {
+  flex: 0 0 auto; height: 46px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg);
+  font-size: 15px; font-weight: 600; white-space: nowrap; transition: background 0.15s, color 0.15s;
+}
+.pillSubmit:disabled { background: var(--disabled); color: var(--disabled-ink); }
+
+/* ---- 일반 입력칸 (로그인, 프로필 설정) */
+.field {
+  width: 100%; height: 48px; padding: 0 20px; border: 1px solid var(--line-input); border-radius: 999px; background: var(--bg);
+  font-size: 15px; color: var(--ink); transition: box-shadow 0.25s, border-color 0.25s;
+}
+.field::placeholder { color: var(--muted); }
+.field:focus { outline: none; border-color: var(--green-focus); box-shadow: var(--ring); }
+.fieldError { composes: field; border-color: var(--danger); }
+.textarea {
+  width: 100%; border: 1px solid var(--green-focus); border-radius: 14px; padding: 12px 14px; resize: none;
+  font-size: 16px; line-height: 1.6; background: var(--bg); color: var(--ink);
+}
+.textarea:focus { outline: none; box-shadow: var(--ring); }
+
+/* ---- 세그먼트 탭 */
+.seg { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 999px; background: var(--fill); }
+.segBtn {
+  border: 0; padding: 7px 14px; border-radius: 999px; background: transparent; color: var(--ink-2);
+  font-size: 13px; font-weight: 600; transition: background 0.15s, color 0.15s;
+}
+.segOn { composes: segBtn; background: var(--bg); color: var(--ink); box-shadow: var(--shadow-tab); }
+
+/* ---- 한 줄 목록: 위 검정 선, 행 사이 연한 선 */
+.list { border-top: 1px solid var(--line-strong); }
+.row { border-bottom: 1px solid var(--line); transition: background 0.15s; }
+.row:hover { background: var(--hover); }
+.fresh { animation: fresh 1.6s ease-out; }
+/* 마우스를 올릴 때만 보이는 보조 버튼 */
+.act { opacity: 0; transition: opacity 0.15s; }
+.row:hover .act, .row:focus-within .act { opacity: 1; }
+@media (hover: none) { .act { opacity: 1; } }
+
+/* ---- 알약 버튼 */
+.btn {
+  height: 36px; padding: 0 14px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: background 0.15s, opacity 0.15s;
+}
+.btn:disabled { opacity: 0.4; }
+.btnDark { composes: btn; background: var(--ink); color: var(--bg); }
+.btnSoft { composes: btn; background: var(--fill); color: var(--ink-2); }
+.btnSoft:hover:not(:disabled) { background: var(--disabled); }
+.btnLine { composes: btn; background: var(--bg); color: var(--ink-2); border: 1px solid var(--line-input); }
+.btnLine:hover:not(:disabled) { background: var(--hover); }
+.btnText { composes: btn; background: transparent; color: var(--ink-2); padding: 0 10px; }
+.btnText:hover:not(:disabled) { background: var(--fill); }
+.btnDanger { composes: btn; background: var(--danger); color: var(--bg); }
+.btnDangerText { composes: btn; background: transparent; color: var(--danger); padding: 0 4px; }
+.btnBig { height: 48px; padding: 0 22px; font-size: 15px; }
+
+/* ---- 박스 (꼭 묶어야 할 때만) */
+.box { border-radius: 20px; background: var(--bg); border: 1px solid var(--line); padding: 24px 26px; min-width: 0; }
+.boxTitle { margin: 0; font-size: 18px; font-weight: 700; }
+
+.spinner {
+  width: 14px; height: 14px; flex-shrink: 0; border-radius: 50%; border: 2px solid var(--line-input); border-top-color: var(--ink);
+  animation: spin 0.8s linear infinite;
+}
+
+@media (max-width: 760px) {
+  .column { padding: 40px 16px 96px; }
+  .title { font-size: 26px; }
+}

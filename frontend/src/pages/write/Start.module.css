@@ -1,31 +1,24 @@
-/* 값은 design/screens/write-start.html 그대로 */
-.main {
-  flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 1120px; margin: 0 auto;
-  padding: 40px 40px 72px; display: flex; flex-direction: column; justify-content: center; gap: 28px;
-}
-.head { display: flex; flex-direction: column; gap: 8px; }
-.head h1 { margin: 0; font-size: 32px; font-weight: 800; }
-.head p { margin: 0; font-size: 16px; color: #3f4639; }
-.cards { display: flex; gap: 18px; flex-wrap: wrap; }
-.card {
-  flex: 1 1 0; min-width: 0; min-height: 220px; background: var(--white); border: 1px solid var(--white);
-  border-radius: 10px; padding: 30px 28px 24px; display: flex; flex-direction: column; gap: 10px;
-  transition: border-color 0.15s;
-}
-.card:hover { border-color: var(--sage-point); }
-.cardOff { composes: card; opacity: 0.5; cursor: not-allowed; }
-.cardOff:hover { border-color: var(--white); }
-.cardTitle { font-size: 20px; font-weight: 800; line-height: 1.45; }
-.cardText { font-size: 15px; line-height: 1.65; color: var(--text-sub); }
-.arrow { margin-top: auto; align-self: flex-end; font-size: 18px; }
+/* 글쓰기 시작 (DESIGN.md 6장) */
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 26px 12px; color: var(--ink); }
+.row svg { flex-shrink: 0; color: var(--muted); transition: transform 0.15s, color 0.15s; }
+.row:hover svg { color: var(--ink); transform: translateX(3px); }
+.rowOff { opacity: 0.45; cursor: not-allowed; }
+.rowOff:hover { background: transparent; }
+.rowOff:hover svg { transform: none; color: var(--muted); }
+.rowText { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rowText b { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
+.rowText span { font-size: 15px; color: var(--muted); }
+
+/* 이어 쓰기 바: 구분선 위 한 줄 */
 .resume {
-  margin-top: 8px; display: flex; align-items: center; gap: 16px; padding: 20px 26px; background: var(--white);
-  border: 1px solid var(--white); border-radius: 10px; font-size: 15px; transition: border-color 0.15s;
+  display: flex; align-items: center; gap: 14px; padding: 16px 12px; border-top: 1px solid var(--line); font-size: 15px;
+  transition: background 0.15s;
 }
-.resume:hover { border-color: var(--sage-point); }
-.resumeCount { flex-shrink: 0; color: var(--text-sub); }
-.resumeCount b { color: var(--charcoal); }
-.sep { width: 1px; height: 16px; background: var(--line3); flex-shrink: 0; }
+.resume:hover { background: var(--hover); }
+.resumeCount { flex-shrink: 0; color: var(--muted); }
+.resumeCount b { color: var(--ink); font-weight: 600; }
 .resumeTitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.resumeTitle span { color: var(--text-muted); }
-.resumeAction { flex-shrink: 0; font-weight: 700; }
+.resumeTitle span { color: var(--muted); }
+.resumeAction {
+  flex-shrink: 0; padding: 8px 14px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 600;
+}

@@ -1,9 +1,10 @@
-/** 회원가입 (SPEC 3장, 시안 signup.html). 가입하면 서버가 블로그 공개 글로 말투 분석을 시작한다. */
+/** 회원가입 (SPEC 3장, 모양은 DESIGN.md 6장). 가입하면 서버가 블로그 공개 글로 말투 분석을 시작한다. */
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Feature } from '../../components/Feature';
 import { useAuth } from '../../lib/auth';
-import { LangSwitch } from './LoginPage';
+import { AuthBackdrop, LangSwitch } from './LoginPage';
+import ui from '../../components/ui.module.css';
 import styles from './Auth.module.css';
 import { t } from '../../i18n';
 
@@ -46,52 +47,51 @@ export function SignupPage() {
   };
 
   return (
-    <main className={styles.page} style={{ padding: '14px 18px 40px' }}>
+    <main className={styles.page}>
+      <AuthBackdrop />
       <LangSwitch />
-      <Link to="/login" className={styles.brandLink}>
-        MATBO 맛보
-      </Link>
-      <div className={styles.signupWrap}>
-        <div className={styles.signupCard}>
-          <h1 className={styles.signupTitle}>{t('회원가입')}</h1>
-          <form className={styles.form} onSubmit={submit} noValidate>
-            <div className={styles.field}>
-              <label htmlFor="su-id">{t('이메일')}</label>
-              <input id="su-id" type="email" autoComplete="username" placeholder={t('이메일')} className={styles.input} value={email} onChange={(e) => setEmail(e.target.value)} />
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="su-pw">{t('비밀번호')}</label>
-              <input id="su-pw" type="password" autoComplete="new-password" placeholder={t('8자 이상')} className={shortPw ? styles.inputError : styles.input} value={pw} onChange={(e) => setPw(e.target.value)} />
-              {shortPw && <p className={styles.fieldError}>{t('8자 이상 입력해 주세요')}</p>}
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="su-pw2">{t('비밀번호 확인')}</label>
-              <input id="su-pw2" type="password" autoComplete="new-password" placeholder={t('한 번 더')} className={mismatch ? styles.inputError : styles.input} value={pw2} onChange={(e) => setPw2(e.target.value)} />
-              {mismatch && <p className={styles.fieldError}>{t('비밀번호가 달라요')}</p>}
-            </div>
-            <div className={styles.field}>
-              <label htmlFor="su-blog">{t('네이버 블로그 ID')}</label>
-              <div className={styles.blog}>
-                <span>blog.naver.com/</span>
-                <input id="su-blog" type="text" placeholder={t('아이디')} value={blog} onChange={(e) => setBlog(blogIdFrom(e.target.value))} />
-              </div>
-            </div>
-            <label className={styles.agree}>
-              <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-              {t('공개 글을 말투 분석에 활용 (필수)')}
-            </label>
-            <Feature name="login">
-              <button type="submit" className={styles.signupBtn} style={{ width: '100%' }} disabled={!ready || busy}>
-                {busy ? t('가입하는 중…') : t('가입하기')}
-              </button>
-            </Feature>
-            {error && <p className={styles.formError}>{error}</p>}
-          </form>
-          <p className={styles.switchSmall}>
-            {t('이미 계정이 있나요?')} <Link to="/login">{t('로그인')}</Link>
-          </p>
-        </div>
-      </div>
+      <form className={styles.form} onSubmit={submit} noValidate>
+        <Link to="/login" className={styles.logo}>
+          blow
+        </Link>
+        <h1 className={styles.sub}>{t('회원가입')}</h1>
+
+        <label htmlFor="su-id" className="sr-only">
+          {t('이메일')}
+        </label>
+        <input id="su-id" type="email" autoComplete="username" placeholder={t('이메일')} className={ui.field} value={email} onChange={(e) => setEmail(e.target.value)} />
+
+        <label htmlFor="su-pw" className="sr-only">
+          {t('비밀번호')}
+        </label>
+        <input id="su-pw" type="password" autoComplete="new-password" placeholder={t('비밀번호 (8자 이상)')} className={shortPw ? ui.fieldError : ui.field} value={pw} onChange={(e) => setPw(e.target.value)} />
+        {shortPw && <p className={styles.fieldError}>{t('8자 이상 입력해 주세요')}</p>}
+
+        <label htmlFor="su-pw2" className="sr-only">
+          {t('비밀번호 확인')}
+        </label>
+        <input id="su-pw2" type="password" autoComplete="new-password" placeholder={t('비밀번호 확인')} className={mismatch ? ui.fieldError : ui.field} value={pw2} onChange={(e) => setPw2(e.target.value)} />
+        {mismatch && <p className={styles.fieldError}>{t('비밀번호가 달라요')}</p>}
+
+        <label htmlFor="su-blog" className={styles.blog}>
+          <span>blog.naver.com/</span>
+          <input id="su-blog" type="text" placeholder={t('네이버 블로그 ID')} value={blog} onChange={(e) => setBlog(blogIdFrom(e.target.value))} />
+        </label>
+
+        <label className={styles.agree}>
+          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+          {t('공개 글을 말투 분석에 활용 (필수)')}
+        </label>
+        <Feature name="login">
+          <button type="submit" className={`${ui.btnDark} ${ui.btnBig} ${styles.wide}`} disabled={!ready || busy}>
+            {busy ? t('가입하는 중…') : t('가입하기')}
+          </button>
+        </Feature>
+        {error && <p className={styles.fieldError}>{error}</p>}
+        <p className={styles.switch}>
+          {t('이미 계정이 있나요?')} <Link to="/login">{t('로그인')}</Link>
+        </p>
+      </form>
     </main>
   );
 }

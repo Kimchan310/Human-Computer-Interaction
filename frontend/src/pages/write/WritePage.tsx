@@ -7,9 +7,10 @@ import type { Memo } from '../../api/types';
 import { Feature } from '../../components/Feature';
 import { Icon } from '../../components/Icon';
 import { useAuth } from '../../lib/auth';
+import { blogIdOf } from '../../lib/blog';
 import { shortDate } from '../../lib/date';
 import { ordinal } from '../../lib/korean';
-import { markDone, markMemoUsed, startMeta } from '../../lib/postMeta';
+import { markDone, markMemoUsed, saveStartMeta, startMeta } from '../../lib/postMeta';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { ArticlePane } from './ArticlePane';
 import { ChatPane } from './ChatPane';
@@ -68,6 +69,15 @@ export function WritePage() {
     }
   }, [meta?.memoId, memos, talked, ws]);
 
+  // 홈 입력창에 적은 첫 답: 글쓰기 화면이 열리면 한 번 보낸다
+  const sentFirst = useRef(false);
+  useEffect(() => {
+    if (sentFirst.current || !meta?.first || !ws.state || talked || ws.busy) return;
+    sentFirst.current = true;
+    saveStartMeta(userKey, id, { ...meta, first: undefined });
+    void ws.send(meta.first);
+  }, [meta, ws, talked, userKey, id]);
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // ---- 손잡이로 대화창 너비 조절 (기본 42%, 440~760px)
@@ -83,7 +93,7 @@ export function WritePage() {
   const onPointerMove = useCallback((e: React.PointerEvent) => {
     if (!dragging.current || !mainRef.current) return;
     const rect = mainRef.current.getBoundingClientRect();
-    setChatWidth(clamp(rect.right - 20 - e.clientX - 12)); // 20 = 오른쪽 여백, 12 = 손잡이 절반
+    setChatWidth(clamp(rect.right - e.clientX - 6)); // 6 = 손잡이 절반
   }, []);
 
   if (ws.loadError) {
@@ -91,7 +101,7 @@ export function WritePage() {
       <main className={styles.main}>
         <div className={styles.center}>
           {ws.loadError}
-          <Link to="/write" className={styles.ghost} style={{ display: 'inline-flex', alignItems: 'center' }}>
+          <Link to="/write" className={styles.ghost}>
             {t('글쓰기로 돌아가기')}
           </Link>
         </div>
@@ -221,7 +231,7 @@ export function WritePage() {
     <main className={styles.main} ref={mainRef}>
       <ArticlePane
         article={ws.state.article}
-        blogName={guest ? t('게스트') : user?.blog_name || t('내 블로그')}
+        blogName={guest ? t('게스트') : user ? `blog.naver.com/${blogIdOf(user.blog_url)}` : ''}
         selectedId={selectedId}
         onSelect={setSelectedId}
         flashIds={ws.flashIds}
@@ -252,11 +262,7 @@ export function WritePage() {
           if (e.key === 'ArrowRight') setChatWidth((w) => clamp(w - 16));
         }}
       >
-        <span aria-hidden="true">
-          <i />
-          <i />
-          <i />
-        </span>
+        <span aria-hidden="true" />
       </div>
 
       <ChatPane

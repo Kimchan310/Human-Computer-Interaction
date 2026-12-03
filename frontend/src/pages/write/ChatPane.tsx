@@ -1,8 +1,7 @@
-/** 오른쪽 칸: 맛보 대화창 (SPEC 5-1 "오른쪽 칸") */
+/** 오른쪽 칸: blow 대화창 (SPEC 5-1 "오른쪽 칸", 모양은 design/blow/Write.dc.html) */
 import { useEffect, useRef } from 'react';
 import { topicNames } from '../../api/convert';
 import { Feature } from '../../components/Feature';
-import { Icon } from '../../components/Icon';
 import { ChatItem, type Handlers } from './ChatItems';
 import { Composer, type Quote } from './Composer';
 import type { WriteSession } from './useWriteSession';
@@ -33,13 +32,16 @@ export function ChatPane({ ws, width, sessionKey, quote, onClearQuote, onUnlockQ
   }, [ws.timeline.length, ws.failure, ws.pending?.slow, ws.pending?.current]);
 
   return (
-    <section aria-label={t('맛보')} className={styles.chat} style={{ flex: `0 0 ${width}px` }}>
+    <section aria-label={t('blow 대화')} className={styles.chat} style={{ flex: `0 0 ${width}px` }}>
       <div className={styles.chatHead}>
         <div className={styles.chatHeadLeft}>
+          <span aria-hidden="true" className={styles.avatar}>
+            b
+          </span>
           <span className={styles.chatName}>
-            <strong>{t('맛보')}</strong>
+            <strong>blow</strong>
             {paused ? (
-              <span className={styles.status}>{t('질문 멈춤 · 부탁만 들어요')}</span>
+              <span className={styles.statusPaused}>{t('질문 멈춤 · 부탁만 들어요')}</span>
             ) : (
               <span className={styles.status}>
                 <span aria-hidden="true" className={styles.statusDot} />
@@ -55,18 +57,16 @@ export function ChatPane({ ws, width, sessionKey, quote, onClearQuote, onUnlockQ
         <Feature name="pauseQuestions">
           {paused ? (
             <button type="button" className={styles.pill} disabled={ws.busy} onClick={() => void ws.resume()}>
-              <Icon name="play" size={14} />
               {t('질문 다시 받기')}
             </button>
           ) : (
             <button
               type="button"
               className={styles.pill}
-              title={t('맛보가 먼저 묻지 않아요')}
+              title={t('blow가 먼저 묻지 않아요')}
               disabled={ws.busy}
               onClick={() => void ws.pause()}
             >
-              <Icon name="pause" size={14} />
               {t('질문 멈추기')}
             </button>
           )}
@@ -80,7 +80,7 @@ export function ChatPane({ ws, width, sessionKey, quote, onClearQuote, onUnlockQ
         {ws.failure && (
           <div className={styles.failure} role="alert">
             <span>{ws.failure.message}</span>
-            <button type="button" className={styles.mini} onClick={ws.failure.retry}>
+            <button type="button" className={styles.linkBtn} onClick={ws.failure.retry}>
               {t('다시 보내기')}
             </button>
           </div>

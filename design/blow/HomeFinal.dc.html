@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>blow 홈 최종 조합</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fff}
+.pill{transition:background .15s}.pill:hover{background:#F1F1EC}
+.chart .pt{transition:r .15s}.chart .pt:hover{r:6}
+.seg{transition:background .15s,color .15s}
+.chat{transition:box-shadow .25s,border-color .25s}.chat:focus-within{border-color:#7CCB86;box-shadow:0 0 0 4px rgba(124,203,134,.22)}.chat input:focus{outline:none}
+.slice{transition:transform .2s ease,opacity .2s ease;cursor:pointer}
+@media (max-width:760px){.h1{font-size:32px!important}}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; align-items: stretch; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #18181B; background: #FFFFFF; letter-spacing: -0.015em">
+  <dc-import name="Sidebar" active="home" hint-size="72px,100%"></dc-import>
+
+  <main style="flex: 1; min-width: 0; overflow: hidden">
+    <section id="home" style="position: relative; height: 820px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 24px; box-sizing: border-box">
+      <div aria-hidden="true" style="position: absolute; width: 560px; height: 420px; right: 6%; top: 18%; border-radius: 50%; background: #C7D8C2; filter: blur(110px); opacity: .8"></div>
+      <div aria-hidden="true" style="position: absolute; width: 520px; height: 400px; left: 4%; top: 46%; border-radius: 50%; background: #E3EBD3; filter: blur(100px); opacity: .95"></div>
+      <div style="position: relative; z-index: 1; width: 100%; max-width: 700px; display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center">
+        <h1 class="h1" style="margin: 0; font-size: 42px; line-height: 1.3; font-weight: 700; letter-spacing: -0.04em">안녕하세요, [이름]님<br>오늘은 무엇을 남길까요?</h1>
+        <form class="chat" onSubmit="{{onSubmit}}" style="width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 7px 7px 7px 22px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E2E2DC; box-shadow: 0 10px 30px rgba(24,24,27,.06)">
+          <label for="ask" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">경험 입력</label>
+          <input id="ask" type="text" value="{{draft}}" onChange="{{onDraft}}" placeholder="다녀온 곳, 먹은 것, 느낀 점을 편하게 적어 주세요" style="flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 16px; color: #18181B; padding: 12px 0">
+          <button type="submit" disabled="{{cantSend}}" style="flex: 0 0 auto; height: 46px; padding: 0 20px; border: 0; border-radius: 999px; cursor: pointer; background: {{sendBg}}; color: {{sendFg}}; font: inherit; font-size: 15px; font-weight: 600">쓰기 시작</button>
+        </form>
+      </div>
+      <a href="#insight" style="position: absolute; bottom: 30px; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; color: #6B7684; text-decoration: none">
+        요즘 맛집 블로그 흐름 보기
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </a>
+    </section>
+
+    <section id="insight" style="padding: 48px 40px 72px; box-sizing: border-box">
+      <div style="max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px">
+        <sc-if value="{{isLoading}}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0; font-size: 14px; color: #52525B">내 블로그 글을 분석하는 중이에요 (33/86)</p>
+        </sc-if>
+        <sc-if value="{{isFew}}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0; font-size: 14px; color: #52525B">공개 글이 적어서 내 데이터는 아직 표시하지 않았어요</p>
+        </sc-if>
+
+        <article style="border-radius: 20px; background: #FFFFFF; border: 1px solid #EEF1F4; padding: 24px 26px">
+          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px">
+            <h2 style="margin: 0; font-size: 18px; font-weight: 700">트렌드 생명주기</h2>
+            <div role="group" aria-label="키워드 선택" style="display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #F1F1EC">
+              <sc-for list="{{kwTabs}}" as="k" hint-placeholder-count="4">
+                <button class="seg" type="button" onClick="{{k.pick}}" aria-pressed="{{k.on}}" style="border: 0; cursor: pointer; padding: 7px 13px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; background: {{k.bg}}; color: {{k.fg}}; box-shadow: {{k.sh}}">{{k.label}}</button>
+              </sc-for>
+            </div>
+          </div>
+          <svg class="chart" viewBox="0 0 640 222" role="img" aria-label="{{chartLabel}}" style="width: 100%; height: auto; display: block">
+            <line x1="40" y1="200" x2="620" y2="200" stroke="#E4E4DE"/>
+            <path d="{{searchArea}}" fill="#ECECE6"/>
+            <sc-for list="{{myLines}}" as="m" hint-placeholder-count="0">
+              <line x1="{{m.x}}" y1="30" x2="{{m.x}}" y2="200" stroke="#2F7A44" stroke-width="1.6"><title>내 글</title></line>
+            </sc-for>
+            <path d="{{blogLine}}" fill="none" stroke="#18181B" stroke-width="2.2" stroke-linejoin="round"/>
+            <sc-for list="{{pts}}" as="p" hint-placeholder-count="11">
+              <circle class="pt" cx="{{p.x}}" cy="{{p.y}}" r="3.5" fill="#FFFFFF" stroke="#18181B" stroke-width="2"><title>{{p.tip}}</title></circle>
+            </sc-for>
+            <sc-for list="{{xLabels}}" as="l" hint-placeholder-count="13">
+              <text x="{{l.x}}" y="217" text-anchor="middle" font-size="10" fill="#71717A">{{l.t}}</text>
+            </sc-for>
+          </svg>
+        </article>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px">
+          <sc-for list="{{pieBoxes}}" as="bx" hint-placeholder-count="2">
+            <article style="border-radius: 20px; background: #FFFFFF; border: 1px solid #EEF1F4; padding: 24px 26px; min-width: 0">
+              <h2 style="margin: 0 0 18px; font-size: 18px; font-weight: 700">{{bx.title}}</h2>
+              <div style="display: flex; justify-content: space-around; gap: 12px">
+                <sc-for list="{{bx.pies}}" as="pie" hint-placeholder-count="2">
+                  <figure style="margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px">
+                    <svg viewBox="0 0 200 200" width="170" height="170" role="img" aria-label="{{pie.aria}}">
+                      <sc-for list="{{pie.slices}}" as="s" hint-placeholder-count="4">
+                        <path class="slice" d="{{s.d}}" fill="{{s.color}}" stroke="#FFFFFF" stroke-width="2" style="transform-origin: 100px 100px; transform: {{s.tf}}; opacity: {{s.op}}" onMouseEnter="{{s.enter}}" onMouseLeave="{{bx.leave}}"><title>{{s.tip}}</title></path>
+                      </sc-for>
+                    </svg>
+                    <figcaption style="font-size: 13px; font-weight: 600; color: {{pie.fg}}">{{pie.label}}</figcaption>
+                  </figure>
+                </sc-for>
+              </div>
+              <p style="margin: 14px 0 0; min-height: 20px; text-align: center; font-size: 14px; font-weight: 600">{{bx.readout}}</p>
+            </article>
+          </sc-for>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"analysis":{"editor":"enum","options":["완료","분석 중","글 적음"],"default":"완료","section":"내 블로그 분석 상태"},"$preview":{"width":1440,"height":1760}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { kw: 0, hk: null, ht: null, nav: false, draft: '' }; }
+  renderVals() {
+    const st = this.props.analysis ?? '완료';
+    const done = st === '완료';
+    const months = ['25.11', '12', '26.1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
+    const full = ['2025.11', '2025.12', '2026.1', '2026.2', '2026.3', '2026.4', '2026.5', '2026.6', '2026.7', '2026.8', '2026.9', '2026.10', '2026.11'];
+    const K = [
+      { name: '두바이쫀득쿠키', b: [null, null, 5.19, 5.16, 5.13, 1.39, 0.94, 0.97, 1.07, 0.73, 0.69, 0.51, 1.05], s: [0.3, 15.9, 81.5, 33.0, 9.2, 3.8, 2.8, 1.8, 1.4, 1.4, 1.3, 1.5, 1.7], my: [3, 4] },
+      { name: '버터떡', b: [null, null, 0, 0, 3.04, 3.76, 1.51, 1.36, 1.6, 0.73, 1.03, 0.85, 0], s: [0, 0, 0, 0.2, 50.5, 10.6, 3.2, 1.4, 0.8, 0.6, 0.5, 0.4, 0.3], my: [4] },
+      { name: '한정선', b: [null, null, 0, 0, 0, 0.2, 0.19, 0, 0, 0.55, 0.86, 1.02, 0.53], s: [1.7, 3.0, 3.2, 2.7, 1.2, 3.8, 5.9, 4.8, 6.5, 14.7, 21.1, 15.4, 10.2], my: [] },
+      { name: '봄동비빔밥', b: [null, null, 0, 0.4, 1.71, 0.59, 0, 0.19, 0, 0, 0, 0, 0], s: [0, 0.1, 0.3, 15.5, 28.0, 0.8, 0.2, 0.2, 0.1, 0.1, 0.1, 0.6, 1.1], my: [3] }
+    ];
+    const ki = this.state.kw;
+    const d = K[ki];
+    const X = (i) => 40 + i * (580 / 12);
+    const bMax = Math.max(...d.b.filter((v) => v != null), 0.01);
+    const sMax = Math.max(...d.s, 0.01);
+    const Yb = (v) => 200 - (v / bMax) * 165;
+    const Ys = (v) => 200 - (v / sMax) * 165;
+    let sl = '';
+    d.s.forEach((v, i) => { sl += (i ? ' L' : 'M') + X(i).toFixed(1) + ' ' + Ys(v).toFixed(1); });
+    let bl = ''; let pen = false;
+    d.b.forEach((v, i) => { if (v == null) { pen = false; return; } bl += (pen ? ' L' : ' M') + X(i).toFixed(1) + ' ' + Yb(v).toFixed(1); pen = true; });
+    const pts = d.b.map((v, i) => v == null ? null : { x: X(i).toFixed(1), y: Yb(v).toFixed(1), tip: full[i] + ' · 블로그 언급 ' + v + '% · 검색 지수 ' + d.s[i] }).filter(Boolean);
+
+    const pie = (items, hovered, set, label, fg) => {
+      const total = items.reduce((a, it) => a + it.v, 0) || 1;
+      let a0 = -Math.PI / 2;
+      const slices = items.map((it) => {
+        const ang = it.v / total * Math.PI * 2;
+        const a1 = a0 + ang; const mid = a0 + ang / 2;
+        const p = (a) => (100 + 80 * Math.cos(a)).toFixed(2) + ' ' + (100 + 80 * Math.sin(a)).toFixed(2);
+        const dd = ang >= Math.PI * 2 - 0.001 ? 'M100 20 A80 80 0 1 1 99.99 20 Z' : 'M100 100 L' + p(a0) + ' A80 80 0 ' + (ang > Math.PI ? 1 : 0) + ' 1 ' + p(a1) + ' Z';
+        const on = hovered === it.name;
+        const s = { d: dd, color: it.color, tip: it.name + ' ' + Math.round(it.v / total * 100) + '%',
+          tf: on ? 'translate(' + (8 * Math.cos(mid)).toFixed(1) + 'px,' + (8 * Math.sin(mid)).toFixed(1) + 'px) scale(1.04)' : 'none',
+          op: hovered && !on ? 0.35 : 1, enter: () => set(it.name) };
+        a0 = a1; return s;
+      });
+      return { label: label, fg: fg, aria: label + ' 비율 파이 차트', slices: slices };
+    };
+    const share = (items, name) => { const t = items.reduce((a, it) => a + it.v, 0) || 1; const f = items.find((it) => it.name === name); return f ? Math.round(f.v / t * 100) + '%' : '0%'; };
+
+    const kc = { '두바이쫀득쿠키': '#18181B', '버터떡': '#52525B', '파삭': '#8A8A85', '레몬즙': '#B3B3AC', '초코바게트': '#2F7A44', '봄동비빔밥': '#8DBF97', '기타': '#DCDCD5' };
+    const kwAll = [['두바이쫀득쿠키', 119], ['버터떡', 74], ['파삭', 48], ['레몬즙', 45], ['초코바게트', 31], ['기타', 74]].map(([name, v]) => ({ name, v, color: kc[name] }));
+    const kwMine = [['두바이쫀득쿠키', 3], ['초코바게트', 2], ['버터떡', 1], ['봄동비빔밥', 1]].map(([name, v]) => ({ name, v, color: kc[name] }));
+    const hk = this.state.hk;
+    const setK = (n) => this.setState({ hk: n });
+    const kwPies = [pie(kwAll, hk, setK, '전체 블로그', '#52525B')];
+    if (done) kwPies.push(pie(kwMine, hk, setK, '나', '#2F7A44'));
+
+    const tc = { '한 곳 방문기': '#18181B', '여러 곳 코스': '#8A8A85', '제품 리뷰': '#2F7A44' };
+    const tAll = [['한 곳 방문기', 62], ['여러 곳 코스', 23], ['제품 리뷰', 15]].map(([name, v]) => ({ name, v, color: tc[name] }));
+    const tMine = [['한 곳 방문기', 40], ['여러 곳 코스', 10], ['제품 리뷰', 50]].map(([name, v]) => ({ name, v, color: tc[name] }));
+    const ht = this.state.ht;
+    const setT = (n) => this.setState({ ht: n });
+    const tPies = [pie(tAll, ht, setT, '다른 블로거', '#52525B')];
+    if (done) tPies.push(pie(tMine, ht, setT, '나', '#2F7A44'));
+
+    const readout = (h, a, m) => h ? h + ' · 전체 ' + share(a, h) + (done ? ' · 나 ' + share(m, h) : '') : '';
+
+    const navOpen = this.state.nav;
+    const navDefs = [
+      ['홈', 'HomeFinal.dc.html', 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z', true],
+      ['메모', 'Memo.dc.html', 'M5 3h14a1 1 0 0 1 1 1v11l-6 6H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 21v-5a1 1 0 0 1 1-1h5M8 8h8M8 12h5', false],
+      ['글쓰기', 'Write.dc.html', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4zM13 21h8', false],
+      ['분석', '#insight', 'M4 20V10M10 20V4M16 20v-7M22 20H2', false],
+      ['프로필', '#profile', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6', false]
+    ];
+    const draft = this.state.draft;
+    const can = draft.trim().length > 0;
+    return {
+      onSubmit: (e) => { e.preventDefault(); },
+      draft: draft, onDraft: (e) => this.setState({ draft: e.target.value }),
+      cantSend: !can, sendBg: can ? '#18181B' : '#E7E7E1', sendFg: can ? '#FFFFFF' : '#71717A',
+      navOpen: navOpen, navW: navOpen ? '216px' : '66px', navLabel: navOpen ? '메뉴 접기' : '메뉴 펼치기', toggleNav: () => this.setState({ nav: !navOpen }),
+      nav: navDefs.map(([label, href, icon, cur]) => ({ label, href, icon, cur: cur ? 'page' : 'false', bg: cur ? '#DDF2DE' : 'transparent', fg: cur ? '#14301B' : '#52525B' })),
+      isLoading: st === '분석 중', isFew: st === '글 적음',
+      kwTabs: K.map((k, i) => ({ label: k.name, on: i === ki ? 'true' : 'false', bg: i === ki ? '#FFFFFF' : 'transparent', fg: i === ki ? '#18181B' : '#52525B', sh: i === ki ? '0 1px 2px rgba(24,24,27,.12)' : 'none', pick: () => this.setState({ kw: i }) })),
+      chartLabel: d.name + ' 월별 블로그 언급 비율과 검색 지수',
+      searchArea: sl + ' L' + X(12) + ' 200 L' + X(0) + ' 200 Z', blogLine: bl, pts: pts,
+      myLines: done ? d.my.map((i) => ({ x: X(i).toFixed(1) })) : [],
+      xLabels: months.map((t, i) => ({ t: t, x: X(i).toFixed(1) })),
+      pieBoxes: [
+        { title: '트렌드 키워드', pies: kwPies, leave: () => this.setState({ hk: null }), readout: readout(hk, kwAll, kwMine) },
+        { title: '글 유형', pies: tPies, leave: () => this.setState({ ht: null }), readout: readout(ht, tAll, tMine) }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

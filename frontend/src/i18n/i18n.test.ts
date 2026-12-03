@@ -26,7 +26,7 @@ const KO_ONLY = new Set([
   'useAuth는 AuthProvider 안에서만 쓸 수 있어요',
 ]);
 /** 따옴표 밖 한국어가 있어도 되는 줄 (브랜드, 언어 이름, 정규식) */
-const RAW_OK = [/>맛보</, />한국어</, /^\s*한국어$/, /MATBO 맛보/, /TITLE_REQUEST = /, /번째`/];
+const RAW_OK = [/>한국어</, /^\s*한국어$/, /TITLE_REQUEST = /, /번째`/];
 
 function codeLines([path, text]: [string, string]) {
   return text

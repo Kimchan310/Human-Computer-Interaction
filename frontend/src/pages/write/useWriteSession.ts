@@ -157,7 +157,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
         }
         const conv = next.conversation;
         const lastUser = conv.map((m) => m.role).lastIndexOf('user');
-        // 내 말 다음부터(맛보의 다음 질문)는 글 반영이 끝날 때까지 숨긴다
+        // 내 말 다음부터(blow의 다음 질문)는 글 반영이 끝날 때까지 숨긴다
         const holdFrom = body.stop ? conv.length : lastUser + 1;
         setPending({ steps, current: steps.length - 1, holdFrom, slow: false });
         setState(next);
@@ -223,7 +223,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     [saveBlocks],
   );
 
-  /** [+ 문단 직접 쓰기]: 사용자가 쓴 문단은 잠가서 맛보가 고치지 않게 한다 (서버의 locked = 사용자가 쓴 문단). */
+  /** [+ 문단 직접 쓰기]: 사용자가 쓴 문단은 잠가서 blow가 고치지 않게 한다 (서버의 locked = 사용자가 쓴 문단). */
   const addParagraph = useCallback(
     (text: string) => {
       const s = stateRef.current;

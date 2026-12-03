@@ -76,7 +76,3 @@ export type SessionSummary = { id: string; title: string; created_at: string; up
 
 /** 메모. created_at은 처음 쓴 날(화면에 보이는 날짜), updated_at은 고친 날(화면에는 안 보임, 예전 메모는 없음) */
 export type Memo = { id: string; text: string; created_at: string; updated_at?: string | null };
-
-/** 메모에서 뽑은 키워드 (memoClassify) */
-export type MemoCat = 'place' | 'menu' | 'moment' | 'feel';
-export type MemoKeyword = { word: string; cat: MemoCat };

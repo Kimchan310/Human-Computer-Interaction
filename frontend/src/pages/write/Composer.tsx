@@ -1,4 +1,4 @@
-/** 대화창 입력 영역 (SPEC 5-1 "입력 영역"): 칩 줄 → 인용 박스 → 입력칸 → [카메라] … [보내기] */
+/** 대화창 입력 영역 (SPEC 5-1 "입력 영역"): 인용 박스 → 칩 줄 → 입력칸 + [사진] [보내기] (모양은 design/blow/Write.dc.html) */
 import { useMemo, useState } from 'react';
 import { Feature } from '../../components/Feature';
 import { Icon } from '../../components/Icon';
@@ -48,6 +48,27 @@ export function Composer(p: Props) {
 
   return (
     <div className={styles.composer}>
+      {p.quote && (
+        <div className={styles.quote}>
+          <div className={styles.quoteBody}>
+            <span className={styles.quoteLabel}>{t('{p} 문단 인용', { p: ordinal(p.quote.index) })}</span>
+            {p.quote.locked ? (
+              <span className={styles.lockNote}>
+                {t('잠근 문단이에요. blow가 바꾸지 않아요.')}
+                <button type="button" className={styles.linkBtn} onClick={p.onUnlockQuote}>
+                  {t('잠금 풀기')}
+                </button>
+              </span>
+            ) : (
+              <span className={styles.quoteText}>{p.quote.text.split('\n')[0]}</span>
+            )}
+          </div>
+          <button type="button" className={styles.iconBtn} aria-label={t('인용 닫기')} onClick={p.onClearQuote}>
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
+
       {p.quote ? (
         <div className={styles.chips}>
           {['더 짧게', '말투 담백하게', '이 문단 다시 쓰기'].map((c) => (
@@ -79,53 +100,32 @@ export function Composer(p: Props) {
         </Feature>
       )}
 
-      {p.quote && (
-        <div className={styles.quote}>
-          <div className={styles.quoteBody}>
-            <span className={styles.quoteLabel}>{t('{p} 문단 인용', { p: ordinal(p.quote.index) })}</span>
-            {p.quote.locked ? (
-              <span className={styles.lockNote}>
-                {t('잠근 문단이에요. 맛보가 바꾸지 않아요.')}
-                <button type="button" className={styles.linkBtn} onClick={p.onUnlockQuote}>
-                  {t('잠금 풀기')}
-                </button>
-              </span>
-            ) : (
-              <span className={styles.quoteText}>{p.quote.text.split('\n')[0]}</span>
-            )}
-          </div>
-          <button type="button" className={styles.iconBtn} aria-label={t('인용 닫기')} onClick={p.onClearQuote}>
-            <Icon name="close" size={16} />
-          </button>
-        </div>
-      )}
-
-      <label htmlFor="answer" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
-        {t('맛보에게 보낼 말')}
-      </label>
-      <textarea
-        id="answer"
-        rows={3}
-        className={styles.textarea}
-        placeholder={placeholder}
-        value={p.value}
-        disabled={disabled}
-        onChange={(e) => p.onChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            if (!p.busy && p.value.trim()) p.onSend();
-          }
-        }}
-      />
-      <div className={styles.actions}>
+      <div className={styles.inputBox}>
+        <label htmlFor="answer" className="sr-only">
+          {t('blow에게 답하기')}
+        </label>
+        <textarea
+          id="answer"
+          rows={3}
+          className={styles.textarea}
+          placeholder={placeholder}
+          value={p.value}
+          disabled={disabled}
+          onChange={(e) => p.onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              if (!p.busy && p.value.trim()) p.onSend();
+            }
+          }}
+        />
         <Feature name="photoUpload">
-          <button type="button" className={styles.camera} aria-label={t('사진 추가')} title={t('사진 추가')}>
-            <Icon name="camera" size={18} />
+          <button type="button" className={styles.camera} aria-label={t('사진 올리기')} title={t('사진 올리기')}>
+            <Icon name="camera" size={18} strokeWidth={1.8} />
           </button>
         </Feature>
-        <button type="button" className={styles.send} disabled={p.busy || disabled || !p.value.trim()} onClick={p.onSend}>
-          {t('보내기')}
+        <button type="button" className={styles.send} aria-label={t('보내기')} title={t('보내기')} disabled={p.busy || disabled || !p.value.trim()} onClick={p.onSend}>
+          <Icon name="send" size={18} />
         </button>
       </div>
     </div>

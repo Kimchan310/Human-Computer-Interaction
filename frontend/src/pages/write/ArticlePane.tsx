@@ -1,10 +1,11 @@
-/** 왼쪽 칸: 실제 네이버 블로그 글처럼 보이는 글 미리보기 + 하단 바 (SPEC 5-1) */
+/** 왼쪽 칸: 글 미리보기 + 하단 바 (SPEC 5-1, 모양은 design/blow/Write.dc.html) */
 import { useState } from 'react';
 import { materialLevel, type Material } from '../../api/convert';
 import type { BackendArticle } from '../../api/types';
 import { Feature } from '../../components/Feature';
 import { Icon } from '../../components/Icon';
 import { isOn } from '../../features';
+import ui from '../../components/ui.module.css';
 import styles from './Write.module.css';
 import { t } from '../../i18n';
 
@@ -50,22 +51,17 @@ export function ArticlePane(p: Props) {
           <h1 className={article.title ? styles.title : styles.titleEmpty}>{article.title || t('제목은 대화를 시작하면 생겨요')}</h1>
           <div className={styles.byline}>
             <span className={styles.author}>
-              <span className={styles.authorDot} />
-              <span>
-                <b>{p.blogName}</b> · {empty ? t('새 글') : t('작성 중')}
-              </span>
+              {p.blogName} · {empty ? t('새 글') : t('작성 중')}
             </span>
             {!empty && (
               <Feature name="myStory">
-                <button type="button" className={styles.mineBtn} aria-expanded="false">
-                  <span aria-hidden="true" className={styles.mineSwatch} />
+                <button type="button" className={styles.mineBtn} aria-pressed="false">
                   {t('나만의 이야기')}
                   <Icon name="chevron" size={12} strokeWidth={2.4} />
                 </button>
               </Feature>
             )}
           </div>
-          <div className={styles.rule} />
 
           {empty ? (
             <div className={styles.emptyBody}>
@@ -100,7 +96,7 @@ export function ArticlePane(p: Props) {
                       <button
                         type="button"
                         className={b.locked ? styles.lockBtnOn : styles.lockBtn}
-                        title={b.locked ? t('잠근 문단 · 누르면 풀려요') : t('잠그면 맛보가 이 문단을 바꾸지 않아요')}
+                        title={b.locked ? t('잠근 문단 · 누르면 풀려요') : t('잠그면 blow가 이 문단을 바꾸지 않아요')}
                         aria-label={b.locked ? t('잠금 풀기') : t('문단 잠그기')}
                         aria-pressed={b.locked}
                         onClick={(e) => {
@@ -108,10 +104,10 @@ export function ArticlePane(p: Props) {
                           p.onToggleLock(b.id);
                         }}
                       >
-                        <Icon name="lock" size={15} strokeWidth={2.2} />
+                        <Icon name={b.locked ? 'lock' : 'unlock'} size={14} strokeWidth={2} />
                       </button>
                     )}
-                    {b.text}
+                    <p className={styles.paraText}>{b.text}</p>
                   </div>
                 );
               })}
@@ -121,14 +117,14 @@ export function ArticlePane(p: Props) {
           {adding ? (
             <div className={styles.addBox}>
               <label htmlFor="new-paragraph" className={styles.quoteLabel}>
-                {t('직접 쓴 문단은 잠겨서 맛보가 바꾸지 않아요')}
+                {t('직접 쓴 문단은 잠겨서 blow가 바꾸지 않아요')}
               </label>
               <textarea id="new-paragraph" autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} />
               <div className={styles.addActions}>
-                <button type="button" className={styles.ghost} onClick={() => setAdding(false)}>
+                <button type="button" className={ui.btnSoft} onClick={() => setAdding(false)}>
                   {t('취소')}
                 </button>
-                <button type="button" className={styles.send} disabled={!draft.trim()} onClick={saveNew}>
+                <button type="button" className={ui.btnDark} disabled={!draft.trim()} onClick={saveNew}>
                   {t('넣기')}
                 </button>
               </div>
@@ -142,34 +138,32 @@ export function ArticlePane(p: Props) {
       </div>
 
       <div className={styles.footer}>
-        <div className={styles.footerGroup}>
-          <span className={styles.saved}>
-            <span aria-hidden="true" className={styles.savedDot} />
-            {empty ? t('새 글') : p.saving ? t('저장 중…') : t('자동 저장됨')}
-          </span>
-        </div>
-        <div className={styles.footerGroup}>
-          {isOn('materialMeter') && (
-            <span className={styles.meter} title={t('글 길이로 어림해요')}>
-              {t('글 재료')} <b>{t(m.label)}</b>
-              <span aria-hidden="true" className={styles.meterBar}>
-                {[0, 1, 2].map((i) => (
-                  <span key={i} className={i < m.on ? styles.meterOn : undefined} />
-                ))}
-              </span>
-              {m.hint && <span className={styles.meterHint}>· {t(m.hint)}</span>}
+        <span className={styles.saved}>
+          <span aria-hidden="true" className={styles.savedDot} />
+          {empty ? t('새 글') : p.saving ? t('저장 중…') : t('자동 저장됨')}
+        </span>
+        <span className={styles.footerSpace} />
+        {isOn('materialMeter') && (
+          <span className={styles.meter} title={t('글 길이로 어림해요')}>
+            {t('글 재료')}
+            <span aria-hidden="true" className={styles.meterBar}>
+              {[0, 1, 2].map((i) => (
+                <span key={i} className={i < m.on ? styles.meterOn : undefined} />
+              ))}
             </span>
-          )}
-          <button
-            type="button"
-            className={styles.doneBtn}
-            disabled={material === 'none' || material === 'low' || p.busy}
-            title={material === 'none' || material === 'low' ? t('글이 조금 더 생기면 누를 수 있어요') : undefined}
-            onClick={p.onDone}
-          >
-            {t('작성 완료')}
-          </button>
-        </div>
+            <b>{t(m.label)}</b>
+            {m.hint && <span>· {t(m.hint)}</span>}
+          </span>
+        )}
+        <button
+          type="button"
+          className={styles.doneBtn}
+          disabled={material === 'none' || material === 'low' || p.busy}
+          title={material === 'none' || material === 'low' ? t('글이 조금 더 생기면 누를 수 있어요') : undefined}
+          onClick={p.onDone}
+        >
+          {t('작성 완료')}
+        </button>
       </div>
     </section>
   );

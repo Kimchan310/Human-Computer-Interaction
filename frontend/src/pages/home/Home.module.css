@@ -1,56 +1,55 @@
-/* 홈 (SPEC 4장). 값은 design/screens/home.html 그대로 */
-.main {
-  flex: 1; min-height: 0; overflow-y: auto; width: 100%; max-width: 1200px; margin: 0 auto;
-  padding: 24px 32px 32px; display: flex; flex-direction: column; gap: 16px;
-}
+/* 홈 (DESIGN.md 5장). 값은 design/blow/HomeFinal.dc.html 그대로 */
+.main { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+
+/* ---- 첫 화면 */
 .hero {
-  background: var(--charcoal); color: var(--white); border-radius: 10px; padding: 30px 36px;
-  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 24px;
+  position: relative; min-height: 820px; height: 100%; overflow: hidden; padding: 0 24px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
-.heroText { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.heroText h1 { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.35; }
-.heroText p { margin: 0; font-size: 15px; color: var(--sage); }
-.badge { align-self: flex-start; font-size: 12px; padding: 4px 10px; border-radius: 6px; background: #3f4639; color: var(--sage); }
-.badge b { color: var(--white); }
-.heroBtn {
-  height: 48px; padding: 0 22px; border-radius: 8px; background: var(--sage-point); color: var(--charcoal);
-  font-size: 15px; font-weight: 700; display: flex; align-items: center;
+.blobA { position: absolute; width: 560px; height: 420px; right: 6%; top: 18%; border-radius: 50%; background: var(--sage); filter: blur(110px); opacity: 0.8; pointer-events: none; }
+.blobB { position: absolute; width: 520px; height: 400px; left: 4%; top: 46%; border-radius: 50%; background: var(--green-soft); filter: blur(100px); opacity: 0.95; pointer-events: none; }
+.heroInner { position: relative; z-index: 1; width: 100%; max-width: 700px; display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center; }
+.h1 { margin: 0; font-size: 42px; line-height: 1.3; font-weight: 700; letter-spacing: -0.04em; }
+.ask { width: 100%; }
+.down {
+  position: absolute; bottom: 30px; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font-size: 13px; color: var(--muted);
 }
+.down:hover { color: var(--ink); }
 
-.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.card {
-  background: var(--white); border-radius: 10px; padding: 22px 24px; display: flex; flex-direction: column; gap: 12px;
-  min-width: 0; min-height: 265px;
+/* ---- 분석 대시보드 */
+.insight { padding: 48px 40px 72px; }
+.insightInner { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.boxGap { margin-bottom: 18px; }
+.off { min-height: 170px; }
+.trendHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+.chart { width: 100%; height: auto; display: block; }
+.axis { stroke: #e4e4de; }
+.area { fill: #ececE6; }
+.mineLine { stroke: var(--green); stroke-width: 1.6; }
+.blogLine { fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; }
+.pt { fill: var(--bg); stroke: var(--ink); stroke-width: 2; transition: r 0.15s; }
+.pt:hover { r: 6; }
+.tick { font-size: 10px; fill: var(--disabled-ink); }
+
+.pieGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 20px; }
+.pies { display: flex; justify-content: space-around; gap: 12px; }
+.pie { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.slice { stroke: var(--bg); stroke-width: 2; transform-origin: 100px 100px; transition: transform 0.2s ease, opacity 0.2s ease; cursor: pointer; }
+.cap { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.capMine { composes: cap; color: var(--green); }
+.readout { margin: 14px 0 0; min-height: 20px; text-align: center; font-size: 14px; font-weight: 600; }
+.c0 { fill: var(--ink); }
+.c1 { fill: #52525b; }
+.c2 { fill: #8a8a85; }
+.c3 { fill: #b3b3ac; }
+.c4 { fill: var(--green); }
+.c5 { fill: #8dbf97; }
+.c6 { fill: #dcdcd5; }
+
+@media (max-width: 760px) {
+  .hero { min-height: 640px; }
+  .h1 { font-size: 32px; }
+  .insight { padding: 32px 16px 48px; }
+  .pieGrid { grid-template-columns: minmax(0, 1fr); }
 }
-.cardHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.cardHead h2 { margin: 0; font-size: 17px; font-weight: 800; }
-.cardHead a { font-size: 13px; font-weight: 700; }
-
-.list { display: flex; flex-direction: column; }
-.row { padding: 13px 2px; border-bottom: 1px solid var(--line3); display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-.row:last-child { border-bottom: 0; }
-.rowText { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.rowTitle { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rowMeta { font-size: 13px; color: var(--text-sub); }
-.rowAction { font-size: 13px; font-weight: 700; flex-shrink: 0; }
-.muted { margin: 0; font-size: 13px; color: var(--text-sub); }
-
-.mapOff { height: 150px; min-height: 150px; }
-.memoRow { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-top: 2px; }
-.memoText { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* 처음 사용자: 카드 크기는 그대로 두고 안내만 */
-.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
-.empty p { margin: 0; font-size: 14px; color: var(--text-sub); }
-.emptyBtn {
-  height: 40px; padding: 0 18px; border-radius: 8px; background: var(--charcoal); color: var(--white);
-  font-size: 14px; font-weight: 700; display: inline-flex; align-items: center;
-}
-
-.insight {
-  background: var(--white); border-radius: 10px; padding: 16px 24px; display: flex; justify-content: space-between;
-  align-items: center; gap: 12px; min-height: 120px;
-}
-.insightText { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
-.insightText b { font-size: 15px; font-weight: 800; }
-.insightText span { font-size: 14px; color: #3f4639; }
