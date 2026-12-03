@@ -70,7 +70,27 @@ CREATE TABLE IF NOT EXISTS writing_sessions (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS photos (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    session_id TEXT NOT NULL,
+    filename TEXT NOT NULL,            -- 올린 파일 이름
+    upload_order INTEGER NOT NULL,     -- 촬영 시각이 없을 때 순서 기준
+    taken_at TEXT,                     -- EXIF 촬영 시각 (없으면 NULL)
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    phash TEXT,                        -- 중복 찾기용 (3단계)
+    sharpness REAL,                    -- 흐림 판단용 (3단계)
+    brightness REAL,                   -- 어두움 판단용 (3단계)
+    caption TEXT,                      -- JSON: 사진 설명 (3단계)
+    status TEXT NOT NULL DEFAULT 'active',  -- active | candidate(중복 후보) | excluded(사용자가 뺌)
+    cluster_id TEXT,                   -- 비슷한 사진 묶음 (3단계)
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS photos_by_session ON photos(user_id, session_id);
 """
+
+PHOTO_DIR = DB_PATH.parent / "photos"
 
 
 def now() -> str:
@@ -97,6 +117,8 @@ def init_db():
         # 예전 DB에는 memos.updated_at이 없다. 있는 메모는 그대로 두고 칸만 더한다.
         if "updated_at" not in {r["name"] for r in c.execute("PRAGMA table_info(memos)")}:
             c.execute("ALTER TABLE memos ADD COLUMN updated_at TEXT")
+        if "brightness" not in {r["name"] for r in c.execute("PRAGMA table_info(photos)")}:
+            c.execute("ALTER TABLE photos ADD COLUMN brightness REAL")
 
 
 # ---------------------------------------------------------------- 사용자 / 로그인
@@ -196,9 +218,11 @@ def delete_user(user_id: int, password: str):
     """비밀번호를 확인하고 계정과 그 사용자의 모든 데이터를 지운다."""
     with connect() as c:
         _verify_password(c, user_id, password)
-        for table in ("writing_sessions", "memos", "user_posts", "style_profiles", "auth_tokens"):
+        for table in ("photos", "writing_sessions", "memos", "user_posts", "style_profiles", "auth_tokens"):
             c.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
         c.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    import shutil
+    shutil.rmtree(PHOTO_DIR / str(user_id), ignore_errors=True)
 
 
 # ---------------------------------------------------------------- 문체 프로필 / 내 글
@@ -326,3 +350,63 @@ def list_sessions(user_id: int) -> list[dict]:
         out.append({"id": r["id"], "title": article.get("title", ""), "created_at": r["created_at"],
                     "updated_at": r["updated_at"]})
     return out
+
+
+# ---------------------------------------------------------------- 사진
+PHOTO_FIELDS = ("id", "session_id", "filename", "upload_order", "taken_at", "width", "height",
+                "phash", "sharpness", "brightness", "caption", "status", "cluster_id", "created_at")
+
+
+def photo_path(user_id: int, session_id: str, photo_id: str, size: str) -> Path:
+    """size: "full"(긴 변 1600px) | "thumb"(긴 변 512px). 둘 다 JPEG."""
+    return PHOTO_DIR / str(user_id) / session_id / f"{photo_id}_{size}.jpg"
+
+
+def _photo(r) -> dict:
+    d = {k: r[k] for k in PHOTO_FIELDS}
+    d["caption"] = json.loads(d["caption"]) if d["caption"] else None
+    return d
+
+
+def add_photo(user_id: int, session_id: str, filename: str, taken_at: str | None,
+              width: int, height: int) -> dict:
+    photo_id = "p_" + uuid.uuid4().hex[:12]
+    with connect() as c:
+        order = c.execute("SELECT COALESCE(MAX(upload_order), -1) + 1 FROM photos WHERE user_id = ? AND session_id = ?",
+                          (user_id, session_id)).fetchone()[0]
+        c.execute("INSERT INTO photos (id, user_id, session_id, filename, upload_order, taken_at, width, height,"
+                  " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                  (photo_id, user_id, session_id, filename, order, taken_at, width, height, now()))
+        return _photo(c.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone())
+
+
+def list_photos(user_id: int, session_id: str) -> list[dict]:
+    """촬영 시각 순 (없으면 올린 순서)."""
+    with connect() as c:
+        rows = c.execute("SELECT * FROM photos WHERE user_id = ? AND session_id = ?"
+                         " ORDER BY taken_at IS NULL, taken_at, upload_order", (user_id, session_id)).fetchall()
+    return [_photo(r) for r in rows]
+
+
+def get_photo(user_id: int, photo_id: str) -> dict | None:
+    with connect() as c:
+        r = c.execute("SELECT * FROM photos WHERE id = ? AND user_id = ?", (photo_id, user_id)).fetchone()
+    return _photo(r) if r else None
+
+
+def count_photos(user_id: int, session_id: str) -> int:
+    with connect() as c:
+        return c.execute("SELECT COUNT(*) FROM photos WHERE user_id = ? AND session_id = ?",
+                         (user_id, session_id)).fetchone()[0]
+
+
+def update_photo(user_id: int, photo_id: str, **fields) -> dict | None:
+    """status, phash, sharpness, brightness, caption(dict), cluster_id 중 보낸 것만 바꾼다."""
+    allowed = {"status", "phash", "sharpness", "brightness", "caption", "cluster_id"}
+    fields = {k: (json.dumps(v, ensure_ascii=False) if k == "caption" and v is not None else v)
+              for k, v in fields.items() if k in allowed}
+    if fields:
+        with connect() as c:
+            c.execute(f"UPDATE photos SET {', '.join(f'{k} = ?' for k in fields)} WHERE id = ? AND user_id = ?",
+                      (*fields.values(), photo_id, user_id))
+    return get_photo(user_id, photo_id)

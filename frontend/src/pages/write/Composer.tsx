@@ -1,5 +1,5 @@
 /** 대화창 입력 영역 (SPEC 5-1 "입력 영역"): 칩 줄 → 인용 박스 → 입력칸 → [카메라] … [보내기] */
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Feature } from '../../components/Feature';
 import { Icon } from '../../components/Icon';
 import { isOn } from '../../features';
@@ -23,6 +23,9 @@ type Props = {
   topics: string[];
   /** 첫 답을 보내기 전, 시작 방법별 안내 문구 */
   startPlaceholder?: string;
+  /** [카메라] 사진 올리기 */
+  onPickPhotos?: (files: File[]) => void;
+  uploading?: boolean;
 };
 
 function shuffle<T>(xs: T[]): T[] {
@@ -35,6 +38,7 @@ function shuffle<T>(xs: T[]): T[] {
 }
 
 export function Composer(p: Props) {
+  const fileInput = useRef<HTMLInputElement>(null);
   const disabled = p.paused && !isOn('pauseRequests');
   const placeholder = disabled
     ? t('질문을 멈춘 동안 부탁하기는 아직 준비 중이에요. [질문 다시 받기]를 눌러 이어서 써 주세요')
@@ -120,9 +124,27 @@ export function Composer(p: Props) {
       />
       <div className={styles.actions}>
         <Feature name="photoUpload">
-          <button type="button" className={styles.camera} aria-label={t('사진 추가')} title={t('사진 추가')}>
+          <button
+            type="button"
+            className={styles.camera}
+            aria-label={t('사진 추가')}
+            title={p.uploading ? t('올리는 중…') : t('사진 추가')}
+            disabled={p.uploading}
+            onClick={() => fileInput.current?.click()}
+          >
             <Icon name="camera" size={18} />
           </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(e) => {
+              p.onPickPhotos?.(Array.from(e.target.files ?? []));
+              e.target.value = '';
+            }}
+          />
         </Feature>
         <button type="button" className={styles.send} disabled={p.busy || disabled || !p.value.trim()} onClick={p.onSend}>
           {t('보내기')}

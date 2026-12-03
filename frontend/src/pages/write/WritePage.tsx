@@ -202,7 +202,7 @@ export function WritePage() {
             </button>
           ))}
         </div>
-        <Feature name="photoUpload">
+        <Feature name="photoPanel">
           <button type="button" className={styles.photoIdea}>
             <Icon name="camera" size={15} />
             {t('사진에서 떠올리기')}
@@ -232,6 +232,19 @@ export function WritePage() {
         onToggleLock={ws.toggleLock}
         onAddParagraph={ws.addParagraph}
         onDone={onDone}
+        photos={ws.photos}
+        uploading={ws.uploading}
+        photoErrors={ws.photoErrors}
+        onDismissPhotoErrors={ws.dismissPhotoErrors}
+        onUploadPhotos={(files) => void ws.uploadPhotos(files)}
+        onInsertPhoto={(id, afterId) => ws.insertPhotos([id], afterId)}
+        onMoveBlock={ws.moveBlock}
+        onRemovePhoto={ws.removePhoto}
+        onExcludePhoto={ws.excludePhoto}
+        analyzing={ws.analyzing}
+        placing={ws.placing}
+        onPlaceAll={ws.placeAll}
+        onSwapPhoto={ws.swapPhoto}
       />
 
       <div

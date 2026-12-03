@@ -26,6 +26,13 @@
     PUT  /api/sessions/{id}/article                           사용자가 고친 글 저장 (잠금)
     POST /api/sessions/{id}/metrics                           지표 계산
     POST /api/sessions/{id}/continue                          '더 쓰러 가기'
+    GET/POST /api/sessions/{id}/photos  (POST: multipart files)   사진 목록 / 올리기
+    GET  /api/photos/{id}/{full|thumb}                        사진 파일 (JPEG)
+    PUT  /api/photos/{id}  {status: active|candidate|excluded} 사진 빼기 / 다시 쓰기 / 다른 컷으로 바꾸기
+    POST /api/sessions/{id}/photos/place  {all?}              사진 자동 배치 (글은 그대로, 문단 사이에만, Claude면 사진을 보고 한 번 더 확인)
+    POST /api/sessions/{id}/photo-questions                   글 완성 뒤 남은 사진으로 경험 질문 (최대 3장)
+    POST /api/sessions/{id}/photo-questions/{photo_id}  {answer | skip}  답 → 문단 + 사진 넣기
+         사진을 올리면 백그라운드로 정리: 비슷한 사진 묶기(후보 컷), 흐림·어두움, 사진 설명(Claude, ANTHROPIC_API_KEY)
 """
 
 from __future__ import annotations
@@ -35,18 +42,22 @@ import re
 import secrets
 import threading
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
+from . import claude, photo_caption, photo_placement, photo_service  # noqa: E402
+from . import photo_questions as photo_question_lib  # noqa: E402
+from . import photos as photo_files  # noqa: E402
 from . import storage  # noqa: E402
 from .draft_writer import (apply_edit_output, apply_user_edit, edit_by_request, merge_draft,  # noqa: E402
-                           write_draft)
+                           style_section, write_draft)
 from .metrics import compute_metrics, length_target  # noqa: E402
 from .question_loop import QuestionLoop, wants_to_stop  # noqa: E402
 from .state import Article, Block, SessionState  # noqa: E402
@@ -379,8 +390,11 @@ class MessageRequest(BaseModel):
 
 class BlockIn(BaseModel):
     id: str = ""
-    text: str
+    kind: Literal["text", "image"] = "text"
+    text: str = ""
+    image_ids: List[str] = []
     locked: bool = False
+    auto: bool = False
 
 
 class ArticleIn(BaseModel):
@@ -466,9 +480,13 @@ def continue_writing(session_id: str, user: dict = Depends(current_user)):
 
 @app.put("/api/sessions/{session_id}/article")
 def edit_article(session_id: str, req: ArticleIn, user: dict = Depends(current_user)):
-    edited = Article(title=req.title, title_locked=req.title_locked,
-                     blocks=[Block(id=b.id, text=b.text, locked=b.locked) if b.id else
-                             Block(text=b.text, locked=b.locked) for b in req.blocks])
+    own = {p["id"] for p in storage.list_photos(user["id"], session_id)}
+    blocks = []
+    for b in req.blocks:
+        fields = {"kind": b.kind, "text": b.text if b.kind == "text" else "", "locked": b.locked, "auto": b.auto,
+                  "image_ids": [i for i in dict.fromkeys(b.image_ids) if i in own] if b.kind == "image" else []}
+        blocks.append(Block(id=b.id, **fields) if b.id else Block(**fields))
+    edited = Article(title=req.title, title_locked=req.title_locked, blocks=blocks)
     with session_lock(session_id):
         s = _load(user, session_id)
         s.article = apply_user_edit(s.article, edited)
@@ -522,6 +540,172 @@ def update_metrics(session_id: str, user: dict = Depends(current_user)):
         latest.metrics = metrics
         _save(user, latest)
     return {"state": latest.public_view()}
+
+
+# ================================================================ 사진
+CAPTION_CALL = demo.fake_caption_call if DEMO_MODE else None   # None: ANTHROPIC_API_KEY가 있으면 실제 Claude
+
+
+def _photos_view(user: dict, session_id: str) -> dict:
+    return photo_service.photos_view(user["id"], session_id,
+                                     captioning=DEMO_MODE or photo_caption.enabled())
+
+
+@app.get("/api/sessions/{session_id}/photos")
+def list_photos(session_id: str, user: dict = Depends(current_user)):
+    """photos(촬영 시각 순, flags: 흐림·어두움·잘림·개인정보), analyzing: 정리 중, captioning: 설명 기능 켜짐"""
+    _load(user, session_id)                           # 내 글인지 확인
+    return _photos_view(user, session_id)
+
+
+@app.post("/api/sessions/{session_id}/photos")
+async def upload_photos(session_id: str, tasks: BackgroundTasks, files: List[UploadFile] = File(...),
+                        user: dict = Depends(current_user)):
+    """여러 장을 한 번에 올린다. 읽지 못한 파일은 건너뛰고 errors에 이유를 남긴다.
+    응답 뒤 백그라운드로 정리한다: 비슷한 사진 묶기, 흐림·어두움, 사진 설명."""
+    _load(user, session_id)
+    room = photo_files.MAX_PHOTOS_PER_SESSION - storage.count_photos(user["id"], session_id)
+    added, errors = [], []
+    for f in files:
+        name = (f.filename or "photo")[:200]
+        if room <= 0:
+            errors.append({"filename": name, "error": f"글 하나에 사진은 {photo_files.MAX_PHOTOS_PER_SESSION}장까지예요."})
+            continue
+        try:
+            processed = photo_files.process(await f.read())
+        except photo_files.PhotoError as e:
+            errors.append({"filename": name, "error": str(e)})
+            continue
+        photo = storage.add_photo(user["id"], session_id, name, processed["taken_at"],
+                                  processed["width"], processed["height"])
+        photo_files.save_files(storage.photo_path(user["id"], session_id, photo["id"], "full"),
+                               storage.photo_path(user["id"], session_id, photo["id"], "thumb"), processed)
+        added.append(photo)
+        room -= 1
+    if added:
+        tasks.add_task(photo_service.analyze_session, user["id"], session_id, CAPTION_CALL)
+    view = _photos_view(user, session_id)
+    view["analyzing"] = view["analyzing"] or bool(added)
+    return {"added": added, "errors": errors, **view}
+
+
+class PlaceRequest(BaseModel):
+    all: bool = False            # True: 사용자가 [자동으로 넣기]를 누름 → 남은 사진 모두 × 모든 빈칸
+
+
+@app.post("/api/sessions/{session_id}/photos/place")
+def place_photos(session_id: str, req: PlaceRequest = PlaceRequest(), user: dict = Depends(current_user)):
+    """사진 자동 배치. 글은 바꾸지 않고 문단 사이에만 넣는다. 이미 있는 사진 블록은 옮기지 않는다.
+    Claude 키가 있으면 Claude(PHOTO_PLACE_MODEL)로, 없거나 실패하면 코드 규칙(메뉴명·종류 낱말)으로 고른다."""
+    snapshot = _load(user, session_id)
+    photos = storage.list_photos(user["id"], session_id)
+    rhythm = photo_placement.rhythm_from_profile(storage.latest_profile(user["id"], ready_only=True))
+    call = None if DEMO_MODE else (photo_placement.call_claude if claude.enabled() else None)
+    verify_call = photo_placement.call_verify if call and os.getenv("PHOTO_VERIFY", "1") == "1" else None
+    args = (snapshot.article, photos, rhythm, snapshot.photo_seen_blocks, snapshot.photo_offered)
+
+    def image_of(photo_id: str) -> dict:
+        data = photo_caption._encoded(storage.photo_path(user["id"], session_id, photo_id, "full"))
+        return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}}
+
+    try:
+        plan = photo_placement.plan(*args, call=call, everything=req.all, verify_call=verify_call, image_of=image_of)
+    except claude.ClaudeError as e:
+        print(f"[place_photos] Claude 실패, 코드 규칙으로: {e}")
+        plan = photo_placement.plan(*args, call=None, everything=req.all)
+    placed_before = set(snapshot.article.placed_image_ids())
+    pool = [p["id"] for p in photos if p["status"] == "active" and p.get("caption") and p["id"] not in placed_before]
+    with session_lock(session_id):
+        latest = _load(user, session_id)              # 그사이 사용자가 고친 글 기준으로 넣는다
+        latest.article, new_blocks = photo_placement.apply(latest.article, plan)
+        latest.photo_seen_blocks = [b.id for b in snapshot.article.text_blocks()]
+        latest.photo_offered = list(dict.fromkeys(latest.photo_offered + pool))
+        _save(user, latest)
+    count = sum(len(b.image_ids) for b in latest.article.blocks if b.id in set(new_blocks))
+    return {"state": latest.public_view(), "placed_blocks": new_blocks, "count": count}
+
+
+@app.post("/api/sessions/{session_id}/photo-questions")
+def photo_questions(session_id: str, user: dict = Depends(current_user)):
+    """글이 완성된 뒤(질문이 끝난 뒤) 글에 못 들어간 사진으로 경험 질문 (최대 3장). 이미 만든 질문은 다시 만들지 않는다."""
+    snapshot = _load(user, session_id)
+    if not snapshot.finished:
+        raise HTTPException(409, "질문이 끝난 뒤에 사진 질문을 해요.")
+    asked = {q.photo_id for q in snapshot.photo_questions}
+    if any(q.status == "open" for q in snapshot.photo_questions):
+        return {"state": snapshot.public_view()}
+    view = photo_service.photos_view(user["id"], session_id, captioning=True)["photos"]
+    chosen = photo_question_lib.pick(view, snapshot.article, asked)
+    made = _llm_errors(lambda: photo_question_lib.make_questions(chosen, snapshot.article, complete_json))
+    with session_lock(session_id):
+        latest = _load(user, session_id)
+        have = {q.photo_id for q in latest.photo_questions}
+        latest.photo_questions += [q for q in made if q.photo_id not in have]
+        _save(user, latest)
+    return {"state": latest.public_view()}
+
+
+class PhotoAnswerRequest(BaseModel):
+    answer: str = ""
+    skip: bool = False
+
+
+@app.post("/api/sessions/{session_id}/photo-questions/{photo_id}")
+def answer_photo_question(session_id: str, photo_id: str, req: PhotoAnswerRequest, user: dict = Depends(current_user)):
+    """답하면 사용자 말투로 문단 하나를 쓰고 그 뒤에 사진을 넣는다. skip이면 이 사진은 다시 묻지 않는다."""
+    snapshot = _load(user, session_id)
+    q = next((x for x in snapshot.photo_questions if x.photo_id == photo_id and x.status == "open"), None)
+    if q is None:
+        raise HTTPException(404, "이 사진 질문을 찾을 수 없어요.")
+    answer = req.answer.strip()
+    if req.skip or not answer:
+        with session_lock(session_id):
+            latest = _load(user, session_id)
+            for x in latest.photo_questions:
+                if x.photo_id == photo_id:
+                    x.status = "skipped"
+            _save(user, latest)
+        return {"state": latest.public_view(), "added": []}
+    photos = storage.list_photos(user["id"], session_id)
+    photo = next((p for p in photos if p["id"] == photo_id), None)
+    if photo is None:
+        raise HTTPException(404, "사진을 찾을 수 없어요.")
+    style = style_section(storage.latest_profile(user["id"], ready_only=True))
+    text = _llm_errors(lambda: photo_question_lib.write_paragraph(snapshot.article, photo, q.question, answer[:1000],
+                                                                   style, complete_json))
+    added: list = []
+    with session_lock(session_id):
+        latest = _load(user, session_id)
+        if text and photo_id not in latest.article.placed_image_ids():
+            latest.article, added = photo_question_lib.insert_with_photo(latest.article, photos, photo_id, text)
+        for x in latest.photo_questions:
+            if x.photo_id == photo_id:
+                x.status, x.answer = "answered", answer[:1000]
+        _save(user, latest)
+    return {"state": latest.public_view(), "added": added}
+
+
+class PhotoStatusRequest(BaseModel):
+    status: Literal["active", "candidate", "excluded"]
+
+
+@app.put("/api/photos/{photo_id}")
+def set_photo_status(photo_id: str, req: PhotoStatusRequest, user: dict = Depends(current_user)):
+    """excluded: 사용자가 뺀 사진 → 자동 배치·질문에 다시 쓰지 않는다. active: 다시 쓰기.
+    candidate: 같은 묶음의 다른 컷으로 바꿨을 때 원래 사진."""
+    photo = storage.update_photo(user["id"], photo_id, status=req.status)
+    if photo is None:
+        raise HTTPException(404, "사진을 찾을 수 없어요.")
+    return {"photo": photo}
+
+
+@app.get("/api/photos/{photo_id}/{size}")
+def photo_file(photo_id: str, size: Literal["full", "thumb"], user: dict = Depends(current_user)):
+    photo = storage.get_photo(user["id"], photo_id)
+    path = storage.photo_path(user["id"], photo["session_id"], photo_id, size) if photo else None
+    if path is None or not path.exists():
+        raise HTTPException(404, "사진을 찾을 수 없어요.")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @app.get("/healthz")

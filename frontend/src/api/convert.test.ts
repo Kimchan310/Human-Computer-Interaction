@@ -139,3 +139,24 @@ describe('progressSteps', () => {
     expect(progressSteps(1)).toBe(5);
   });
 });
+
+describe('사진 블록', () => {
+  const img = (id: string, ...ids: string[]) => ({ id, text: '', locked: true, kind: 'image' as const, image_ids: ids });
+  const txt = (id: string, text: string) => ({ id, text, locked: false, kind: 'text' as const });
+
+  it('결과 카드는 사진 블록을 세지 않는다 (몇 번째 글 문단인지)', () => {
+    const before = [img('i0', 'p0'), txt('a', '첫'), img('i1', 'p1'), txt('b', '둘')];
+    const after = [img('i0', 'p0'), txt('a', '첫'), img('i1', 'p1'), txt('b', '둘 고침')];
+    expect(diffBlocks(before, after)).toEqual([{ kind: 'changed', id: 'b', before: '둘', index: 1 }]);
+  });
+
+  it('되돌리기로 지워진 문단은 사진을 건너뛰고 원래 글 문단 자리에 돌아온다', () => {
+    const current = [img('i0', 'p0'), txt('a', '첫'), img('i1', 'p1'), txt('c', '셋')];
+    const back = revertChanges(current, [{ kind: 'removed', id: 'b', before: '둘', index: 1 }]);
+    expect(back.map((b) => b.id)).toEqual(['i0', 'a', 'i1', 'b', 'c']);
+  });
+
+  it('글 재료는 사진 블록을 세지 않는다', () => {
+    expect(materialLevel([img('i', 'p')])).toBe('none');
+  });
+});

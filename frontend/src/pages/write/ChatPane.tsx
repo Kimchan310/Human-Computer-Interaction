@@ -5,6 +5,7 @@ import { Feature } from '../../components/Feature';
 import { Icon } from '../../components/Icon';
 import { ChatItem, type Handlers } from './ChatItems';
 import { Composer, type Quote } from './Composer';
+import { PhotoQuestionCard } from './Photos';
 import type { WriteSession } from './useWriteSession';
 import styles from './Write.module.css';
 import { t } from '../../i18n';
@@ -79,6 +80,22 @@ export function ChatPane({ ws, width, sessionKey, quote, onClearQuote, onUnlockQ
         {ws.timeline.map((item) => (
           <ChatItem key={item.key} item={item} h={{ onSkip: () => void ws.skip(), onUndo: ws.undo, busy: ws.busy, renderStarter }} />
         ))}
+        {paused && (state.photo_questions ?? []).some((q) => q.status === 'open') && (
+          <div className={styles.photoQList}>
+            <p className={styles.photoQHead}>{t('글에 못 넣은 사진이 있어요. 그때 이야기를 들려주면 사진과 함께 넣을게요.')}</p>
+            {(state.photo_questions ?? [])
+              .filter((q) => q.status === 'open')
+              .map((q) => (
+                <PhotoQuestionCard
+                  key={q.photo_id}
+                  q={q}
+                  busy={ws.photoQBusy === q.photo_id}
+                  onAnswer={(a) => ws.answerPhoto(q.photo_id, a)}
+                  onSkip={() => ws.skipPhoto(q.photo_id)}
+                />
+              ))}
+          </div>
+        )}
         {ws.failure && (
           <div className={styles.failure} role="alert">
             <span>{ws.failure.message}</span>
@@ -101,6 +118,8 @@ export function ChatPane({ ws, width, sessionKey, quote, onClearQuote, onUnlockQ
         onUnlockQuote={onUnlockQuote}
         topics={topicNames(state.aspect_map)}
         startPlaceholder={startPlaceholder}
+        onPickPhotos={(files) => void ws.uploadPhotos(files)}
+        uploading={ws.uploading}
       />
     </section>
   );

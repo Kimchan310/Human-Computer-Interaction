@@ -16,8 +16,9 @@ import {
   type Pending,
   type Starter,
 } from '../../api/convert';
+import * as photoApi from '../../api/photos';
 import * as api from '../../api/sessions';
-import type { BackendBlock, SessionState } from '../../api/types';
+import { isImageBlock, type BackendBlock, type Photo, type SessionState } from '../../api/types';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { UsageLimitError } from '../../lib/usage';
 import { t } from '../../i18n';
@@ -48,6 +49,13 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
   const [savingCount, setSavingCount] = useState(0);
   const [flashIds, setFlashIds] = useState<string[]>([]);
   const [input, setInput] = useState('');
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  const photosRef = useRef<Photo[]>([]);
+  photosRef.current = photos;
+  const [uploading, setUploading] = useState(0);
+  const [photoErrors, setPhotoErrors] = useState<string[]>([]);
 
   const storeKey = `extras:${userKey}:${sessionId}`;
   const [extras, setExtras] = useState<Extra[]>(() => readJSON<Extra[]>(storeKey, []));
@@ -67,6 +75,15 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
       .getSession(sessionId)
       .then((r) => alive && setState(r.state))
       .catch((e) => alive && setLoadError(errorText(e)));
+    setPhotos([]);
+    photoApi
+      .listPhotos(sessionId)
+      .then((r) => {
+        if (!alive) return;
+        setPhotos(r.photos);
+        setAnalyzing(r.analyzing);
+      })
+      .catch(() => {}); // 사진 목록이 안 와도 글쓰기는 된다
     return () => {
       alive = false;
     };
@@ -85,6 +102,36 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
   const markSlow = useCallback(() => setPending((p) => (p ? { ...p, slow: true } : p)), []);
   const markVerySlow = useCallback(() => setPending((p) => (p ? { ...p, slow: true, verySlow: true } : p)), []);
 
+  /**
+   * 사진 자동 배치: 아직 글에 없는 사진(설명이 끝난 것)이 있을 때만 서버에 묻는다.
+   * 글은 바꾸지 않고 문단 사이에만 넣는다. 넣었으면 대화에 한 줄 알린다.
+   */
+  const autoPlace = useCallback(
+    async (all = false): Promise<void> => {
+      const s = stateRef.current;
+      if (!s) return;
+      const placed = new Set(s.article.blocks.flatMap((b) => b.image_ids ?? []));
+      const waiting = photosRef.current.some((p) => p.status === 'active' && p.caption && !placed.has(p.id));
+      if (!waiting || !s.article.blocks.some((b) => !isImageBlock(b) && b.text.trim())) return;
+      setPlacing(true);
+      try {
+        const r = await photoApi.placePhotos(sessionId, all);
+        setState(r.state);
+        if (r.count > 0) {
+          addExtra({ kind: 'note', at: r.state.conversation.length, text: t('사진 {n}장을 글에 넣었어요.', { n: r.count }) });
+          flash(r.placed_blocks);
+        } else if (all) {
+          addExtra({ kind: 'note', at: r.state.conversation.length, text: '글과 이어지는 자리를 찾지 못했어요. 사진을 눌러 직접 넣어 주세요.' });
+        }
+      } catch {
+        // 자동 배치는 실패해도 글쓰기는 그대로. 사진은 사진 칸에 남는다.
+      } finally {
+        setPlacing(false);
+      }
+    },
+    [sessionId, addExtra, flash],
+  );
+
   /** 글 반영. before = 반영 전 글, at = 결과 카드를 넣을 자리 */
   const runDraft = useCallback(
     async (before: BackendBlock[], at: number): Promise<void> => {
@@ -100,11 +147,12 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
           addExtra({ kind: 'result', at, text: resultText(changes, final), changes, undone: false, final });
           flash(changes.filter((c) => c.kind !== 'removed').map((c) => c.id));
         }
+        await autoPlace(); // 새 문단 뒤에 맞는 사진이 있으면 넣는다
       } catch (e) {
         setFailure({ message: errorText(e), retry: () => retryDraftRef.current() });
       }
     },
-    [sessionId, addExtra, flash, markSlow, markVerySlow],
+    [sessionId, addExtra, flash, markSlow, markVerySlow, autoPlace],
   );
 
   const retryDraft = useCallback(async () => {
@@ -242,6 +290,152 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     [saveBlocks],
   );
 
+  // ---------------------------------------------------------------- 사진
+  const uploadPhotos = useCallback(
+    async (files: File[]) => {
+      if (files.length === 0) return;
+      setUploading((n) => n + files.length);
+      setPhotoErrors([]);
+      try {
+        const r = await photoApi.uploadPhotos(sessionId, files);
+        setPhotos(r.photos);
+        setAnalyzing(r.analyzing);
+        setPhotoErrors(r.errors.map((e) => `${e.filename}: ${t(e.error)}`));
+      } catch (e) {
+        setPhotoErrors([e instanceof ApiError ? e.message : t('사진을 올리지 못했어요.')]);
+      } finally {
+        setUploading((n) => n - files.length);
+      }
+    },
+    [sessionId],
+  );
+
+  // 서버가 사진을 정리하는 동안(비슷한 사진 묶기·설명) 3초마다 목록을 다시 받는다. 최대 3분.
+  useEffect(() => {
+    if (!analyzing) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      if (++tries > 60) return setAnalyzing(false);
+      photoApi
+        .listPhotos(sessionId)
+        .then((r) => {
+          setPhotos(r.photos);
+          setAnalyzing(r.analyzing);
+        })
+        .catch(() => {});
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [analyzing, sessionId]);
+
+  // 글이 완성되면(질문 끝) 글에 못 들어간 사진으로 경험 질문을 한 번 받아 온다
+  const [photoQBusy, setPhotoQBusy] = useState<string | null>(null);
+  const askedFor = useRef<string>('');
+  const finished = !!state?.finished;
+  useEffect(() => {
+    const s = stateRef.current;
+    if (!finished || !s || placing || analyzing) return;
+    const placed = new Set(s.article.blocks.flatMap((b) => b.image_ids ?? []));
+    const asked = new Set((s.photo_questions ?? []).map((q) => q.photo_id));
+    const leftover = photos.filter((p) => p.status === 'active' && p.caption && !placed.has(p.id) && !asked.has(p.id));
+    const key = leftover.map((p) => p.id).join(',');
+    if (!key || askedFor.current === key || (s.photo_questions ?? []).some((q) => q.status === 'open')) return;
+    askedFor.current = key;
+    photoApi
+      .askPhotoQuestions(sessionId)
+      .then((r) => setState(r.state))
+      .catch(() => {});
+  }, [finished, photos, placing, analyzing, sessionId]);
+
+  const answerPhoto = useCallback(
+    async (photoId: string, answer: string | null) => {
+      setPhotoQBusy(photoId);
+      try {
+        const r = await photoApi.answerPhotoQuestion(sessionId, photoId, answer === null ? { skip: true } : { answer });
+        setState(r.state);
+        flash(r.added);
+      } catch (e) {
+        setFailure({ message: errorText(e), retry: () => void answerPhoto(photoId, answer) });
+      } finally {
+        setPhotoQBusy(null);
+      }
+    },
+    [sessionId, flash],
+  );
+
+  // 사진 정리(설명)가 끝나면, 이미 글이 있을 때 한 번 자동 배치
+  const wasAnalyzing = useRef(false);
+  useEffect(() => {
+    if (wasAnalyzing.current && !analyzing && !busyRef.current) void autoPlace();
+    wasAnalyzing.current = analyzing;
+  }, [analyzing, autoPlace]);
+
+  const setStatus = useCallback((ids: string[], status: Photo['status']) => {
+    setPhotos((ps) => ps.map((p) => (ids.includes(p.id) ? { ...p, status } : p)));
+    ids.forEach((id) => void photoApi.setPhotoStatus(id, status).catch(() => {}));
+  }, []);
+
+  /** 사진을 글에 넣는다: 고른 블록 뒤(없으면 글 끝)에 사진 한 장씩. 사용자가 넣은 사진은 잠근다. 뺐던 사진이면 다시 쓰기로. */
+  const insertPhotos = useCallback(
+    (photoIds: string[], afterId: string | null) => {
+      const s = stateRef.current;
+      if (!s || photoIds.length === 0) return;
+      const placed = new Set(s.article.blocks.flatMap((b) => b.image_ids ?? []));
+      const ids = photoIds.filter((id) => !placed.has(id));
+      if (ids.length === 0) return;
+      const add: BackendBlock[] = ids.map((id) => ({ id: '', kind: 'image', text: '', image_ids: [id], locked: true }));
+      const blocks = [...s.article.blocks];
+      const at = afterId ? blocks.findIndex((b) => b.id === afterId) + 1 : blocks.length;
+      blocks.splice(at > 0 ? at : blocks.length, 0, ...add);
+      setStatus(ids.filter((id) => photos.find((p) => p.id === id)?.status === 'excluded'), 'active');
+      void saveBlocks(blocks);
+    },
+    [saveBlocks, setStatus, photos],
+  );
+
+  /** 사진 블록을 위·아래로 한 칸 옮긴다. 옮긴 블록은 잠근다 (맛보가 다시 옮기지 않게). */
+  const moveBlock = useCallback(
+    (blockId: string, dir: -1 | 1) => {
+      const s = stateRef.current;
+      if (!s) return;
+      const blocks = [...s.article.blocks];
+      const i = blocks.findIndex((b) => b.id === blockId);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= blocks.length) return;
+      [blocks[i], blocks[j]] = [blocks[j], { ...blocks[i], locked: true }];
+      void saveBlocks(blocks);
+    },
+    [saveBlocks],
+  );
+
+  /** 글에서 사진 한 장을 뺀다 → '뺀 사진'으로 (자동 배치·질문에 다시 쓰지 않음). 빈 사진 블록은 서버가 없앤다. */
+  const removePhoto = useCallback(
+    (blockId: string, photoId: string) => {
+      const s = stateRef.current;
+      if (!s) return;
+      const blocks = s.article.blocks
+        .map((b) => (b.id === blockId ? { ...b, image_ids: (b.image_ids ?? []).filter((i) => i !== photoId), locked: true } : b))
+        .filter((b) => !isImageBlock(b) || (b.image_ids ?? []).length > 0);
+      setStatus([photoId], 'excluded');
+      void saveBlocks(blocks);
+    },
+    [saveBlocks, setStatus],
+  );
+
+  /** 글 속 사진을 같은 묶음의 다른 컷으로 바꾼다: 새 컷은 쓸 사진, 원래 사진은 후보로. 바꾼 블록은 잠근다. */
+  const swapPhoto = useCallback(
+    (blockId: string, fromId: string, toId: string) => {
+      const s = stateRef.current;
+      if (!s) return;
+      const blocks = s.article.blocks.map((b) =>
+        b.id === blockId ? { ...b, image_ids: (b.image_ids ?? []).map((i) => (i === fromId ? toId : i)), locked: true } : b,
+      );
+      setStatus([toId], 'active');
+      setStatus([fromId], 'candidate');
+      void saveBlocks(blocks);
+    },
+    [saveBlocks, setStatus],
+  );
+
   const undo = useCallback(
     (key: string) => {
       const s = stateRef.current;
@@ -286,6 +480,23 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     resume,
     toggleLock,
     addParagraph,
+    photos,
+    uploading: uploading > 0,
+    analyzing,
+    placing,
+    placeAll: () => void autoPlace(true),
+    photoQBusy,
+    answerPhoto: (photoId: string, answer: string) => void answerPhoto(photoId, answer),
+    skipPhoto: (photoId: string) => void answerPhoto(photoId, null),
+    swapPhoto,
+    photoErrors,
+    dismissPhotoErrors: () => setPhotoErrors([]),
+    uploadPhotos,
+    insertPhotos,
+    moveBlock,
+    removePhoto,
+    excludePhoto: (id: string) => setStatus([id], 'excluded'),
+    restorePhoto: (id: string) => setStatus([id], 'active'),
     undo,
     localReply,
     dismissFailure: () => setFailure(null),
