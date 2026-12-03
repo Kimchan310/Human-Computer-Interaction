@@ -96,13 +96,8 @@ export function PhotoBlock({ block, photos, first, last, flash, onMove, onRemove
         </div>
       )}
       <div className={styles.photoTools}>
-        {block.locked ? (
-          <span className={styles.photoLocked} title={t('직접 넣거나 옮긴 사진은 Bloex가 옮기지 않아요')}>
-            <Icon name="lock" size={12} strokeWidth={2.2} />
-          </span>
-        ) : (
-          block.auto && <span className={styles.photoAuto}>{t('Bloex가 넣음')}</span>
-        )}
+        {/* 직접 넣거나 옮긴 사진은 안 보이게 잠가서 Bloex가 옮기지 않는다 (잠금 표시는 하지 않는다) */}
+        {!block.locked && block.auto && <span className={styles.photoAuto}>{t('Bloex가 넣음')}</span>}
         <button type="button" disabled={first} aria-label={t('사진 위로 옮기기')} title={t('위로')} onClick={() => onMove(-1)}>
           ↑
         </button>

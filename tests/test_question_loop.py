@@ -327,16 +327,28 @@ def test_record_edit_request_reasks_same_question_without_advancing():
     assert llm.steps()[-2:] == ["step5_followup", "step4_tail_question"]
 
 
-def test_apply_edit_output_keeps_locked_and_records_removed():
-    from server.draft_writer import apply_edit_output
+def test_apply_edit_output_edits_locked_only_on_request_and_records_removed():
+    """대화로 직접 부탁한 수정만 잠긴 문단을 바꿀 수 있다 (프롬프트가 부탁이 그 문단을 가리킬 때만 고친다).
+    고친 뒤에도 잠근 채로 둬서 다음 글 반영(merge_draft)에서는 바뀌지 않는다."""
+    from server.draft_writer import apply_edit_output, merge_draft
     from server.state import Article, Block
     cur = Article(title="t", blocks=[Block(id="a", text="직접 쓴 문단", locked=True),
                                      Block(id="b", text="카페 이야기"), Block(id="c", text="뺄 문장")])
-    out = {"title": "t", "blocks": [{"id": "b", "text": "카페 이야기"}, {"id": "a", "text": "바뀜"}],
+    out = {"title": "t", "blocks": [{"id": "b", "text": "카페 이야기"}, {"id": "a", "text": "짧게 고친 문단"}],
            "removed_texts": ["뺄 문장"]}
     new = apply_edit_output(cur, out)
-    assert [b.text for b in new.blocks if b.id == "a"] == ["직접 쓴 문단"]
+    assert [(b.text, b.locked) for b in new.blocks if b.id == "a"] == [("짧게 고친 문단", True)]
     assert "뺄 문장" not in new.plain_text() and new.deleted_texts == ["뺄 문장"]
+    # 부탁이 아닌 글 반영은 잠긴 문단을 그대로 지킨다
+    again = merge_draft(new, {"title": "t", "blocks": [{"id": "a", "text": "AI가 바꿈"}, {"id": "b", "text": "카페 이야기"}]})
+    assert [b.text for b in again.blocks if b.id == "a"] == ["짧게 고친 문단"]
+    # 부탁으로 뺀 잠긴 문단은 다시 넣지 않는다
+    gone = apply_edit_output(cur, {"title": "t", "blocks": [{"id": "b", "text": "카페 이야기"}, {"id": "c", "text": "뺄 문장"}],
+                                   "removed_texts": ["직접 쓴 문단"]})
+    assert "직접 쓴 문단" not in gone.plain_text()
+    # 빠뜨렸지만 뺀다고 하지 않은 잠긴 문단은 다시 넣는다
+    kept = apply_edit_output(cur, {"title": "t", "blocks": [{"id": "b", "text": "카페 이야기"}], "removed_texts": []})
+    assert "직접 쓴 문단" in kept.plain_text()
 
 
 # ---------------------------------------------------------------- 진행도가 꽉 참 → 자동 종료

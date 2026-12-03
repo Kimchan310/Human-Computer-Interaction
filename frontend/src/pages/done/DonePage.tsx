@@ -1,12 +1,13 @@
 /**
- * 3-1 작성 완료 (/posts/:id, SPEC 5-6). 모양은 DESIGN.md 6장: 글쓰기 화면과 같은 좌우 구조.
+ * 3-1 작성 완료 (/posts/:id, DESIGN.md 5-6): 글쓰기 화면과 같은 좌우 구조.
  * 완성 글의 한 문장 분석을 저장/내보내기와 독립적으로 표시한다.
  */
-import { Fragment, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { continueSession, getSession, writeDraft } from '../../api/sessions';
 import { isImageBlock, type SessionState } from '../../api/types';
 import { Feature } from '../../components/Feature';
+import { LoadingPanel } from '../../components/Panel';
 import { isOn } from '../../features';
 import { usePhotoUrl } from '../../lib/photoUrl';
 import { FinalAnalysis } from '../../components/FinalAnalysis';
@@ -25,9 +26,14 @@ export function DonePage() {
   const { user, guest } = useAuth();
   const userKey = String(user?.id ?? '');
   const navigate = useNavigate();
+  // 글쓰기 화면에서 [작성 완료]로 왔으면 글을 불러오는 동안에도 "마무리하는 중" 패널을 띄운다
+  const finishing = !!(useLocation().state as { finishing?: boolean } | null)?.finishing;
   const [state, setState] = useState<SessionState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
+  // [작성 완료]로 왔으면 글 분석(한 문장 요약)이 끝날 때까지 "마무리하는 중" 패널을 띄워 둔다
+  const [analysisDone, setAnalysisDone] = useState(false);
+  const settleAnalysis = useCallback(() => setAnalysisDone(true), []);
   const [photos, setPhotos] = useState<PhotoPlacement[]>([]);
   const [copied, setCopied] = useState(false);
   useEffect(() => { setPhotos([]); }, [id]);
@@ -41,7 +47,7 @@ export function DonePage() {
         setState(s);
         // 질문이 끝났는데 최종 다듬기를 안 했으면 한 번 다듬는다
         if (s.needs_final) {
-          setWorking(t('글 전체를 다듬는 중…'));
+          setWorking(t('글을 마무리하는 중…'));
           s = (await writeDraft(id)).state;
           if (alive) setState(s);
         }
@@ -88,7 +94,12 @@ export function DonePage() {
       </main>
     );
   }
-  if (!state) return <main className={styles.center}>{t('글을 불러오는 중…')}</main>;
+  if (!state)
+    return (
+      <main className={styles.center}>
+        {finishing ? <LoadingPanel title={t('글을 마무리하는 중…')} sub={t('나눈 이야기를 모아 글을 완성하고 있어요. 잠시만 기다려 주세요.')} /> : t('글을 불러오는 중…')}
+      </main>
+    );
 
   const a = state.article;
 
@@ -125,16 +136,20 @@ export function DonePage() {
 
       <aside className={styles.side}>
         <h2 className={styles.panelTitle}>{t('글이 완성됐어요')}</h2>
-        {working && (
-          <p className={styles.working}>
-            <span className={ui.spinner} aria-hidden="true" />
-            {working}
-          </p>
+        {working ? (
+          <LoadingPanel
+            title={working}
+            sub={working === t('글을 마무리하는 중…') ? t('나눈 이야기를 모아 글을 완성하고 있어요. 잠시만 기다려 주세요.') : undefined}
+          />
+        ) : (
+          finishing &&
+          !analysisDone &&
+          !state.needs_final && <LoadingPanel title={t('글을 마무리하는 중…')} sub={t('완성된 글의 특성을 살펴보고 있어요. 잠시만 기다려 주세요.')} />
         )}
 
         {!working && !state.needs_final && (
           <div className={styles.analysis}>
-            <FinalAnalysis id={id} article={a} />
+            <FinalAnalysis id={id} article={a} onSettled={settleAnalysis} />
           </div>
         )}
 

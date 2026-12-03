@@ -1,0 +1,30 @@
+/* 가운데 패널 (components/Panel.tsx) */
+.backdrop {
+  position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center;
+  background: rgba(31, 36, 31, 0.28); backdrop-filter: blur(3px); animation: fadeIn 0.18s ease-out;
+}
+.panel {
+  width: min(420px, calc(100vw - 48px)); padding: 32px 32px 28px; border-radius: 22px; background: var(--bg);
+  border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(31, 36, 31, 0.18);
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px;
+  animation: rise 0.22s ease-out;
+}
+.title { margin: 6px 0 0; font-size: 18px; font-weight: 700; color: var(--ink); line-height: 1.5; }
+.sub { margin: 0; font-size: 14px; line-height: 1.7; color: var(--muted); }
+.bigSpinner {
+  width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--green-soft); border-top-color: var(--green);
+  animation: spin 0.9s linear infinite;
+}
+.dots { display: flex; gap: 6px; margin-top: 6px; }
+.dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--sage-2); animation: blink 1.2s ease-in-out infinite; }
+.dots span:nth-child(2) { animation-delay: 0.2s; }
+.dots span:nth-child(3) { animation-delay: 0.4s; }
+.actions { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 12px; }
+.actions > * { width: 100%; justify-content: center; }
+
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes blink { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+/* 모듈 안 이름이라 여기서 정의해야 돈다 (global.css의 spin은 모듈에서 안 보인다) */
+@keyframes spin { to { transform: rotate(360deg); } }

@@ -3,6 +3,12 @@ import type { Profile } from './types';
 
 export const getProfile = () => request<{ profile: Profile }>('/api/profile');
 
+/** [동기화] 블로그 최신 공개 글로 문체를 다시 분석 (server/entry/api.py). 분석 중이면 profile.status = 'building' */
+type RefreshResponse = { profile: Profile; error: string | null };
+export const refreshProfile = () => request<RefreshResponse>('/api/entry/refresh', { method: 'POST' });
+/** 동기화 진행 상태. 실패하면 error에 이유가 있고, profile은 이전 문체 그대로 */
+export const refreshStatus = () => request<RefreshResponse>('/api/entry/refresh');
+
 /** 말투 (server/style_profile.py VOICE_FIELDS) */
 export type VoiceFeatures = {
   tone?: string;

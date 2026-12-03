@@ -1,8 +1,8 @@
-/** 오른쪽 칸: Bloex 대화창 (SPEC 5-1 "오른쪽 칸", 모양은 design/blow/Write.dc.html) */
+/** 오른쪽 칸: Bloex 대화창 (DESIGN.md 5-5 "오른쪽: 대화창", 시안 design/Write.dc.html) */
 import { useEffect, useRef } from 'react';
 import { Feature } from '../../components/Feature';
 import { ChatItem, type Handlers } from './ChatItems';
-import { Composer, type Quote } from './Composer';
+import { Composer } from './Composer';
 import { PhotoQuestionCard } from './Photos';
 import type { WriteSession } from './useWriteSession';
 import styles from './Write.module.css';
@@ -11,15 +11,12 @@ import { t } from '../../i18n';
 type Props = {
   ws: WriteSession;
   width: number;
-  quote: Quote | null;
-  onClearQuote: () => void;
-  onUnlockQuote: () => void;
   onSend: () => void;
   renderStarter?: Handlers['renderStarter'];
   startPlaceholder?: string;
 };
 
-export function ChatPane({ ws, width, quote, onClearQuote, onUnlockQuote, onSend, renderStarter, startPlaceholder }: Props) {
+export function ChatPane({ ws, width, onSend, renderStarter, startPlaceholder }: Props) {
   const state = ws.state!;
   const paused = state.finished;
   const logRef = useRef<HTMLDivElement>(null);
@@ -97,9 +94,6 @@ export function ChatPane({ ws, width, quote, onClearQuote, onUnlockQuote, onSend
         onSend={onSend}
         busy={ws.busy}
         paused={paused}
-        quote={quote}
-        onClearQuote={onClearQuote}
-        onUnlockQuote={onUnlockQuote}
         startPlaceholder={startPlaceholder}
         onPickPhotos={(files) => void ws.uploadPhotos(files)}
         uploading={ws.uploading}

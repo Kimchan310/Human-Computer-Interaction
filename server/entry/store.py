@@ -147,3 +147,26 @@ def heartbeat(blog_id, generation):
     with storage.connect() as c:
         c.execute("UPDATE blog_style_jobs SET started_at=? WHERE blog_id=? AND generation=? AND status='building'",
                   (time.time(), blog_id, generation))
+
+
+def refresh_cache(blog_id, profile):
+    """[프로필 동기화] 최신 글로 다시 분석한 공개 문체로 캐시를 바꾼다 (다음에 같은 ID로 들어와도 새 문체)."""
+    with storage.connect() as c:
+        c.execute('INSERT OR REPLACE INTO blog_style_cache VALUES (?,?,COALESCE((SELECT created_at FROM blog_style_cache WHERE blog_id=?),?),?)',
+                  (blog_id, json.dumps(profile, ensure_ascii=False), blog_id, storage.now(), storage.now()))
+
+
+def mark_personal(uid):
+    """동기화로 개인 문체를 얻었으면 (예전에 글이 부족해 기본 문체였어도) 개인 문체로 표시한다."""
+    with storage.connect() as c:
+        c.execute("UPDATE entry_sessions SET source='personal' WHERE user_id=?", (uid,))
+
+
+
+def switch_default(uid, profile):
+    """[프로필 > 문체 바꾸기] 기본 문체를 쓰는 사용자가 다른 기본 문체로 바꾼다. 새 ready 행을 더해 그게 최신 문체가 된다."""
+    with storage.connect() as c:
+        c.execute('BEGIN IMMEDIATE')
+        c.execute('INSERT INTO style_profiles (user_id,status,features,examples,post_count,created_at) VALUES (?,?,?,?,?,?)',
+                  (uid, 'ready', json.dumps(profile['features'], ensure_ascii=False),
+                   json.dumps(profile.get('examples', []), ensure_ascii=False), 0, storage.now()))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ordinal, ordinals } from '../lib/korean';
-import { buildTimeline, diffBlocks, materialLevel, progressSteps, resultText, revertChanges, SKIP_LEAD, topicNames, type Extra } from './convert';
+import { buildTimeline, diffBlocks, freshSentences, sentencePieces, materialLevel, progressSteps, resultText, revertChanges, SKIP_LEAD, topicNames, type Extra } from './convert';
 import type { BackendMessage, SessionState } from './types';
 
 const msg = (m: Partial<BackendMessage> & Pick<BackendMessage, 'role' | 'content'>): BackendMessage => ({
@@ -59,12 +59,12 @@ describe('buildTimeline', () => {
     expect(last.kind === 'question' && last.lead).toBe(SKIP_LEAD);
   });
 
-  it('글 반영 중에는 다음 질문을 숨기고, 결과 카드를 질문 앞에 둔다', () => {
+  it('글 반영 중에는 다음 질문을 숨기고, 결과 카드는 대화창에 보이지 않는다', () => {
     const extras: Extra[] = [{ kind: 'result', key: 'r', at: 2, text: '답을 첫째 문단에 반영했어요.', changes: [], undone: false }];
     const holding = buildTimeline(session(conv), [], { steps: ['읽는 중', '글에 반영하는 중'], current: 1, holdFrom: 2, slow: false });
     expect(holding.map((i) => i.kind)).toEqual(['question', 'user', 'progress']);
     const done = buildTimeline(session(conv), extras, null);
-    expect(done.map((i) => i.kind)).toEqual(['question', 'user', 'result', 'question']);
+    expect(done.map((i) => i.kind)).toEqual(['question', 'user', 'question']);
   });
 
   it('질문이 끝났으면 마지막 카드에 버튼이 없고, 종료 문구는 안내로 보인다', () => {
@@ -158,5 +158,20 @@ describe('사진 블록', () => {
 
   it('글 재료는 사진 블록을 세지 않는다', () => {
     expect(materialLevel([img('i', 'p')])).toBe('none');
+  });
+});
+
+describe('방금 바뀐 문장', () => {
+  it('문장 조각을 이으면 원래 글과 같다', () => {
+    const text = '성수동 카페에 갔어요. 조명이 따뜻했어요!\n다음엔 친구랑 “또” 올래요…';
+    expect(sentencePieces(text).join('')).toBe(text);
+  });
+  it('반영 전 글에 없던 문장만 문단별로 고른다', () => {
+    const before = [{ id: 'a', text: '카페에 갔어요. 커피가 맛있었어요.', locked: false }];
+    const after = [
+      { id: 'a', text: '카페에 갔어요. 라떼가 고소했어요.', locked: false },
+      { id: 'b', text: '다음에 또 갈래요.', locked: false },
+    ];
+    expect(freshSentences(before, after)).toEqual({ a: ['라떼가 고소했어요.'], b: ['다음에 또 갈래요.'] });
   });
 });

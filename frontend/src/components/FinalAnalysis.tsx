@@ -3,10 +3,14 @@ import { getFinalAnalysis, startFinalAnalysis } from '../api/sessions';
 import type { BackendArticle } from '../api/types';
 import { t } from '../i18n';
 
-type Props = { id: string; article: BackendArticle };
-export function FinalAnalysis({ id, article }: Props) {
+/** onSettled: 분석이 끝나면(성공이든 실패든) 한 번 알린다. 완성 화면이 그때까지 "마무리하는 중" 패널을 띄운다. */
+type Props = { id: string; article: BackendArticle; onSettled?: () => void };
+export function FinalAnalysis({ id, article, onSettled }: Props) {
   const [summary, setSummary] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    if (!loading) onSettled?.();
+  }, [loading, onSettled]);
   const revision = JSON.stringify([article.title, article.blocks.map(b => b.text)]);
   useEffect(() => {
     let alive = true;

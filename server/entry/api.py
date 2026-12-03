@@ -1,5 +1,5 @@
 """비밀번호 없는 진입 API. 블로그 ID는 사용자 소유권 확인에 절대 쓰지 않는다."""
-from typing import Optional
+from typing import Dict, Optional
 from uuid import UUID
 import threading
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -40,6 +40,26 @@ def run_analysis(blog_id, generation, complete_json):
     finally:
         stopped.set()
         worker.join(timeout=1)
+
+
+# [프로필 동기화] 사용자별 마지막 실패 문구. 분석 중에는 새 'building' 행이 생기고,
+# 실패하면 그 행을 지워 이전 문체를 그대로 쓴다 (글쓰기는 늘 마지막 ready 문체를 쓴다).
+REFRESH_ERRORS: Dict[int, str] = {}
+
+
+def run_refresh(uid, blog_id, profile_id, complete_json):
+    try:
+        posts = sufficient_posts(fetch_public_posts(blog_id))
+        features, examples = extract_profile(posts, complete_json)
+        if not features.get('voice') or not features.get('layout'):
+            raise ValueError('empty profile')
+        storage.finish_profile(profile_id, features, examples, len(posts))
+        store.refresh_cache(blog_id, {'features': features, 'examples': examples, 'post_count': len(posts)})
+        store.mark_personal(uid)
+    except Exception as e:
+        REFRESH_ERRORS[uid] = str(e) if isinstance(e, EntryError) else '문체를 다시 분석하지 못했어요. 잠시 후 다시 시도해 주세요.'
+        with storage.connect() as c:
+            c.execute("DELETE FROM style_profiles WHERE id=? AND status='building'", (profile_id,))
 
 
 def catalog():
@@ -108,6 +128,25 @@ def make_router(session_user, complete_json):
             schedule(entry['blog_id'], tasks)
         return {'entry': store.resolve(user['id']), 'profile': storage.latest_profile(user['id'])}
 
+    @router.post('/refresh')
+    def refresh(tasks: BackgroundTasks, user=Depends(session_user)):
+        """[프로필 동기화] 블로그 최신 공개 글로 문체를 다시 분석한다. 끝날 때까지 글쓰기는 이전 문체를 쓴다."""
+        entry = store.entry_for(user['id'])
+        if not entry or not entry['blog_id']:
+            raise HTTPException(400, '블로그 ID로 들어온 경우에만 다시 분석할 수 있어요.')
+        latest = storage.latest_profile(user['id'])
+        if latest and latest['status'] == 'building':
+            raise HTTPException(409, '이미 문체를 분석하고 있어요.')
+        REFRESH_ERRORS.pop(user['id'], None)
+        profile_id = storage.start_profile(user['id'])
+        tasks.add_task(run_refresh, user['id'], entry['blog_id'], profile_id, complete_json)
+        return {'profile': storage.latest_profile(user['id']), 'error': None}
+
+    @router.get('/refresh')
+    def refresh_status(user=Depends(session_user)):
+        """동기화 진행: 분석 중이면 profile.status가 building. 실패했으면 error에 이유 (이전 문체는 그대로)."""
+        return {'profile': storage.latest_profile(user['id']), 'error': REFRESH_ERRORS.get(user['id'])}
+
     @router.get('/defaults')
     def defaults():
         return {'profiles': [{'id': p['id'], 'name': p['name'], 'description': p['description'],
@@ -122,6 +161,21 @@ def make_router(session_user, complete_json):
         if item is None:
             raise HTTPException(404, '선택한 기본 문체를 찾지 못했어요. 목록을 새로 불러와 주세요.')
         store.apply_profile(user['id'], {**item['profile'], 'post_count': 0}, 'default')
+        return {'entry': store.resolve(user['id']), 'profile': storage.latest_profile(user['id'])}
+
+    @router.post('/default/change')
+    def change_default(req: DefaultRequest, user=Depends(session_user)):
+        """[프로필 > 문체 바꾸기] 기본 문체로 시작한 사용자만 다른 기본 문체로 바꿀 수 있다."""
+        state = store.resolve(user['id'])
+        if state.get('source') != 'default' or state['status'] != 'ready':
+            raise HTTPException(409, '기본 문체를 쓰는 경우에만 문체를 바꿀 수 있어요.')
+        latest = storage.latest_profile(user['id'])
+        if latest and latest['status'] == 'building':
+            raise HTTPException(409, '이미 문체를 분석하고 있어요.')
+        item = next((p for p in catalog() if p['id'] == req.profile_id), None)
+        if item is None:
+            raise HTTPException(404, '선택한 기본 문체를 찾지 못했어요. 목록을 새로 불러와 주세요.')
+        store.switch_default(user['id'], item['profile'])
         return {'entry': store.resolve(user['id']), 'profile': storage.latest_profile(user['id'])}
 
     return router

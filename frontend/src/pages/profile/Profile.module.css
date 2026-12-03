@@ -1,4 +1,4 @@
-/* 프로필 (DESIGN.md 6장) */
+/* 프로필 (DESIGN.md 5-9) */
 .hint { margin: 0; font-size: 12px; color: var(--muted); }
 
 /* 내 정보 한 줄 */
@@ -20,10 +20,23 @@
 .count + .count { border-left: 1px solid var(--line); }
 .count b { font-size: 24px; font-weight: 700; color: var(--ink); }
 
-/* Bloex가 파악한 내 말투: 박스 없이 문서처럼 (제목 → 요약 → 갈래 제목 + 밑줄 → 항목 이름 / 설명) */
+/* Bloex가 파악한 내 문체: 박스 없이 문서처럼 (제목 → 요약 → 갈래 제목 + 밑줄 → 항목 이름 / 설명) */
 .tone { display: flex; flex-direction: column; gap: 24px; padding-top: 12px; }
 .toneHead { display: flex; flex-direction: column; gap: 6px; }
 .toneTitle { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.04em; }
+.toneTitleRow { display: flex; align-items: center; gap: 10px; }
+/* [문체 바꾸기]: 오른쪽 끝으로 밀어서 위 [닉네임 바꾸기]와 같은 세로 줄에 둔다 */
+.toneChange { margin-left: auto; }
+/* [동기화] 동그란 아이콘 버튼: 마우스를 올리면 초록 빛, 분석 중에는 돈다 */
+.syncBtn {
+  width: 36px; height: 36px; flex-shrink: 0; border: 1px solid var(--line-input); border-radius: 50%; background: var(--bg); color: var(--ink-2);
+  display: flex; align-items: center; justify-content: center; transition: border-color 0.25s, box-shadow 0.25s, color 0.2s;
+}
+.syncBtn:hover:not(:disabled) { color: var(--green-ink); border-color: var(--green-focus); box-shadow: var(--ring); }
+.syncBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+.syncSpinning { composes: syncBtn; }
+.syncSpinning svg { animation: spin 1s linear infinite; }
+.syncSpinning:disabled { opacity: 1; cursor: progress; color: var(--green-ink); }
 .toneMeta { margin: 0; font-size: 12px; color: var(--muted); }
 .summary { margin: 0; max-width: 860px; font-size: 15px; font-weight: 600; line-height: 1.85; color: var(--ink); }
 /* 말투 · 글 구조: 넓은 화면에서는 두 박스를 나란히 */
@@ -40,10 +53,11 @@
 .lineItem dt { font-size: 14px; font-weight: 700; color: var(--ink); }
 .lineItem dd { margin: 0; font-size: 14px; line-height: 1.85; color: var(--ink-2); }
 .example { margin: 0; padding: 14px 18px; border-radius: 14px; background: var(--green-faint); display: flex; flex-direction: column; gap: 8px; }
-.example figcaption { font-size: 12px; color: var(--green-ink); }
+.exampleHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.example figcaption { font-size: 15px; font-weight: 600; color: var(--ink); }
 .example p { margin: 0; font-size: 15px; line-height: 1.85; white-space: pre-line; }
 .progress { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
-.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 
 .toneForm { display: flex; flex-direction: column; }
 .toneField { display: grid; grid-template-columns: 140px 1fr; align-items: center; gap: 12px; padding: 6px 0; font-size: 14px; }
@@ -55,14 +69,15 @@
 .toneForm .hint { margin-top: 8px; }
 .toneGroup { border: 0; margin: 12px 0 0; padding: 0; min-width: 0; }
 .toneGroup legend { padding: 0; margin-bottom: 4px; font-size: 13px; font-weight: 700; color: var(--muted); }
-.groupTitle { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.03em; color: var(--green-ink); }
+.groupTitle { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.03em; color: var(--heading); }
 
 /* 세션 안내: 구분선 아래 한 줄 */
-.account { padding-top: 16px; border-top: 1px solid var(--line); }
-.accountNote { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
 
 @media (max-width: 760px) {
   .group { padding: 20px 18px; }
   .nameInput { width: 100%; }
   .toneField { grid-template-columns: 1fr; gap: 4px; }
 }
+
+/* 모듈 안 이름이라 여기서 정의해야 돈다 (global.css의 spin은 모듈에서 안 보인다) */
+@keyframes spin { to { transform: rotate(360deg); } }

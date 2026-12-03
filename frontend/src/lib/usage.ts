@@ -1,5 +1,5 @@
 /**
- * 하루 LLM 호출 수 제한 (SPEC 12-4). 브라우저마다 센다.
+ * 하루 LLM 호출 수 제한 (DESIGN.md 7-3). 브라우저마다 센다.
  * 마음먹으면 우회할 수 있는 약한 제한이다. 실제 제한은 백엔드에서 해야 한다 (BACKEND_TODO.md).
  */
 import { readJSON, writeJSON } from './storage';

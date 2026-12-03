@@ -4,8 +4,14 @@ import { getEntry, getDefaultProfiles, selectDefaultProfile, type DefaultProfile
 import { ProfileCard } from './ProfileCard';
 import ui from '../../components/ui.module.css';
 import styles from './Entry.module.css';
-/** heading=false면 제목을 숨긴다 (글 부족 안내가 이미 같은 말을 할 때) */
-export function DefaultProfileSelector({ onComplete, heading = true }: { onComplete: (entry: EntryState) => void; heading?: boolean }) {
+/**
+ * heading=false면 제목을 숨긴다 (글 부족 안내가 이미 같은 말을 할 때).
+ * onChange가 있으면 프로필의 [문체 바꾸기]: 고른 문체로 바꾸고 [취소]가 보인다.
+ */
+export function DefaultProfileSelector({ onComplete, heading = true, onChange, onCancel }: {
+  onComplete?: (entry: EntryState) => void; heading?: boolean;
+  onChange?: (id: string) => Promise<void>; onCancel?: () => void;
+}) {
   const [profiles, setProfiles] = useState<DefaultProfileCard[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -23,8 +29,9 @@ export function DefaultProfileSelector({ onComplete, heading = true }: { onCompl
     if (!selected || guard.current) return;
     guard.current = true; setBusy(true); setError('');
     try {
+      if (onChange) { await onChange(selected); return; }
       const current = await getEntry();
-      onComplete(current.entry.status === 'ready' ? current.entry : (await selectDefaultProfile(selected)).entry);
+      onComplete?.(current.entry.status === 'ready' ? current.entry : (await selectDefaultProfile(selected)).entry);
     }
     catch (e) { setError(e instanceof Error ? e.message : t('문체를 적용하지 못했어요.')); }
     finally { guard.current = false; setBusy(false); }
@@ -38,8 +45,9 @@ export function DefaultProfileSelector({ onComplete, heading = true }: { onCompl
     </>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <div className={styles.selectorBtns}>
+    {onCancel && <button type="button" className={ui.btnDark} disabled={busy} onClick={onCancel}>{t('취소')}</button>}
     <button type="button" className={ui.btnDark} disabled={busy || loading || !profiles.some(p => p.id === selected)} onClick={() => void submit()}>
-      {busy ? t('적용하는 중…') : t('선택 완료')}
+      {busy ? t('적용하는 중…') : onChange ? t('이 문체로 바꾸기') : t('선택 완료')}
     </button>
     </div>
   </section>;

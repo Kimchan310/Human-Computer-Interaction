@@ -1,21 +1,21 @@
-/** 2-2 대화하며 쓰는 중 (/write/:id). 왼쪽 글 + 손잡이 + 오른쪽 대화창 (SPEC 5-1, 5-5) */
+/** 2-2 대화하며 쓰는 중 (/write/:id). 왼쪽 글 + 손잡이 + 오른쪽 대화창 (DESIGN.md 5-5) */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import type { Starter } from '../../api/convert';
-import { listMemos } from '../../api/memos';
-import type { Memo } from '../../api/types';
+import { deleteMemo, listMemos } from '../../api/memos';
+import { isImageBlock, type Memo } from '../../api/types';
 import { Feature } from '../../components/Feature';
+import { ConfirmPanel } from '../../components/Panel';
 import { Icon } from '../../components/Icon';
 import { useAuth } from '../../lib/auth';
 import { blogIdOf } from '../../lib/blog';
 import { shortDate } from '../../lib/date';
-import { ordinal } from '../../lib/korean';
-import { markDone, markMemoUsed, saveStartMeta, startMeta } from '../../lib/postMeta';
+import { articleSig, markDone, markSaved, savedMarks, saveStartMeta, startMeta } from '../../lib/postMeta';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { ArticlePane } from './ArticlePane';
 import { ChatPane } from './ChatPane';
-import type { Quote } from './Composer';
 import { useWriteSession } from './useWriteSession';
+import ui from '../../components/ui.module.css';
 import styles from './Write.module.css';
 import { t } from '../../i18n';
 
@@ -23,7 +23,7 @@ const CHAT_MIN = 440;
 const CHAT_MAX = 760; // 1280px 화면에서도 왼쪽 글 칸이 450px 남짓 남는다
 const clamp = (w: number) => Math.min(CHAT_MAX, Math.max(CHAT_MIN, Math.round(w)));
 
-/** 1-3 떠올리기 질문 (SPEC 5-2). 1-1 첫 질문 아래 힌트 단어(어디서 · 누구랑 …)는 뺐다. */
+/** 1-3 떠올리기 질문 (DESIGN.md 5-4). 1-1 첫 질문 아래 힌트 단어(어디서 · 누구랑 …)는 뺐다. */
 const IDLE_PROMPTS: { q: string; follow: string }[] = [
   { q: '최근에 줄 서서 먹은 곳이 있나요?', follow: '좋아요! 줄 서서 먹은 그곳 이야기를 들려주세요. 어디였는지, 뭘 먹었는지부터 편하게요.' },
   { q: '누군가에게 추천하고 싶은 가게가 있나요?', follow: '좋아요! 추천하고 싶은 그 가게는 어디예요? 무엇을 추천하고 싶은지도 같이 들려주세요.' },
@@ -35,7 +35,7 @@ const START_PLACEHOLDER: Partial<Record<Starter, string>> = {
   idle: '떠오르는 걸 적어 주세요',
 };
 
-/** 꺼진 기능을 말로 부탁한 경우 (SPEC 12-3: 프런트에서 "준비 중"이라고 답한다). 짧은 부탁만 본다. */
+/** 꺼진 기능을 말로 부탁한 경우 (DESIGN.md 4-5: 프런트에서 "준비 중"이라고 답한다). 짧은 부탁만 본다. */
 const TITLE_REQUEST = /제목.{0,8}(추천|바꿔|바꾸|지어|골라)/;
 
 export function WritePage() {
@@ -78,6 +78,32 @@ export function WritePage() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  // ---- [임시저장] (화면에서만): 누른 글만 내 글·사이드바·이어 쓰기에 보인다. 서버는 늘 저장한다
+  const [savedTick, setSavedTick] = useState(0);
+  const mark = useMemo(() => savedMarks(userKey)[id], [userKey, id, savedTick]);
+  const st = ws.state;
+  const sig = st ? articleSig(st.article, st.conversation.length) : '';
+  const hasContent = !!st && (talked || st.article.blocks.some((b) => isImageBlock(b) || b.text.trim()));
+  const dirty = hasContent && mark?.sig !== sig;
+  const saveDraft = useCallback(() => {
+    if (!sig) return;
+    markSaved(userKey, id, sig);
+    setSavedTick((n) => n + 1);
+  }, [userKey, id, sig]);
+  // 저장 안 한 채 다른 화면으로 가면 묻는다. [작성 완료]로 나갈 때는 묻지 않는다
+  const leavingOk = useRef(false);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !leavingOk.current && currentLocation.pathname !== nextLocation.pathname);
+  // 탭을 닫거나 새로고침할 때는 브라우저 기본 확인창
+  useEffect(() => {
+    if (!dirty) return;
+    const onUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [dirty]);
+
   // ---- 손잡이로 대화창 너비 조절 (기본 42%, 440~760px)
   const mainRef = useRef<HTMLElement>(null);
   const [chatWidth, setChatWidth] = useState<number>(() => readJSON<number>('chatWidth', 0));
@@ -117,26 +143,9 @@ export function WritePage() {
     );
   }
 
-  const blocks = ws.state.article.blocks;
-  const selectedIndex = blocks.findIndex((b) => b.id === selectedId);
-  const selected = selectedIndex >= 0 ? blocks[selectedIndex] : null;
-  const visibleIndex = selected ? blocks.slice(0, selectedIndex).filter((b) => b.text.trim()).length : 0;
-  const quote: Quote | null = selected ? { index: visibleIndex, text: selected.text, locked: selected.locked } : null;
-
   const onSend = () => {
     const text = ws.input.trim();
     if (!text || ws.busy) return;
-    if (quote) {
-      // 문단을 고쳐 달라는 부탁: 잠긴 문단은 바꾸지 않고, 문단 고치기는 아직 API가 없다 (paragraphEdit 꺼짐)
-      ws.localReply(
-        text,
-        quote.locked ? '잠겨 있어서 바꾸지 않았어요.' : '문단 고치기는 아직 준비 중이에요.',
-        t('{p} 문단에', { p: ordinal(quote.index) }),
-      );
-      ws.setInput('');
-      setSelectedId(null);
-      return;
-    }
     if (text.length <= 40 && TITLE_REQUEST.test(text)) {
       ws.localReply(text, '제목 추천은 아직 준비 중이에요.');
       ws.setInput('');
@@ -149,7 +158,13 @@ export function WritePage() {
         ws.setInput((cur) => (cur.trim() ? cur : text)); // 그사이 새로 쓴 말이 있으면 그대로 둔다
         return;
       }
-      if (pickedMemo) markMemoUsed(userKey, pickedMemo, id);
+      // 메모로 글을 시작했으면 그 메모는 할 일을 다 했으니 지운다 (실패해도 글쓰기는 그대로)
+      if (pickedMemo) {
+        const memoId = pickedMemo;
+        deleteMemo(memoId)
+          .then(() => setMemos((ms) => ms.filter((m) => m.id !== memoId)))
+          .catch(() => {});
+      }
       setPickedMemo(null);
     });
   };
@@ -198,8 +213,10 @@ export function WritePage() {
   };
 
   const onDone = () => {
+    leavingOk.current = true;
+    markSaved(userKey, id, sig); // [더 쓰러 가기]로 돌아와도 내 글에 남는다
     markDone(userKey, id);
-    navigate(`/posts/${id}`);
+    navigate(`/posts/${id}`, { state: { finishing: true } }); // 완성 화면이 "마무리하는 중" 패널을 띄운다
   };
 
   return (
@@ -212,9 +229,13 @@ export function WritePage() {
         selectedId={selectedId}
         onSelect={setSelectedId}
         flashIds={ws.flashIds}
-        saving={ws.saving}
+        freshMarks={ws.freshMarks}
+        dirty={dirty}
+        savedOnce={!!mark}
+        onSaveDraft={saveDraft}
         busy={ws.busy}
-        onToggleLock={ws.toggleLock}
+        onSetParagraph={ws.setParagraph}
+        onMergeParagraphs={ws.mergeParagraphs}
         onAddParagraph={ws.addParagraph}
         onTitle={(title) => void ws.setTitle(title)}
         onDone={onDone}
@@ -259,13 +280,35 @@ export function WritePage() {
       <ChatPane
         ws={ws}
         width={chatWidth || CHAT_MIN}
-        quote={quote}
-        onClearQuote={() => setSelectedId(null)}
-        onUnlockQuote={() => selected && ws.toggleLock(selected.id)}
         onSend={onSend}
         renderStarter={renderStarter}
         startPlaceholder={!talked && meta && START_PLACEHOLDER[meta.mode] ? t(START_PLACEHOLDER[meta.mode]!) : undefined}
       />
+
+      {blocker.state === 'blocked' && (
+        <ConfirmPanel
+          title={t('임시저장하지 않은 내용이 있어요')}
+          sub={t('저장하지 않고 나가면 이 글은 내 글 목록에 보이지 않아요.')}
+          onCancel={() => blocker.reset()}
+        >
+          <button
+            type="button"
+            className={ui.btnDark}
+            onClick={() => {
+              saveDraft();
+              blocker.proceed();
+            }}
+          >
+            {t('임시저장하고 나가기')}
+          </button>
+          <button type="button" className={ui.btnSoft} onClick={() => blocker.proceed()}>
+            {t('저장하지 않고 나가기')}
+          </button>
+          <button type="button" className={ui.btnText} onClick={() => blocker.reset()}>
+            {t('계속 쓰기')}
+          </button>
+        </ConfirmPanel>
+      )}
     </main>
   );
 }

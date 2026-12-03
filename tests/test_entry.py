@@ -267,3 +267,48 @@ def test_crawler_http_errors_are_not_empty_blogs(monkeypatch, http_status, html,
     with pytest.raises(EntryError) as error:
         fetch_public_posts('someone')
     assert error.value.code == expected
+
+
+def test_refresh_reanalyzes_latest_posts_and_keeps_old_on_failure(monkeypatch):
+    """[프로필 동기화] 성공하면 새 문체가 최신, 실패하면 이전 문체를 그대로 두고 이유를 알려 준다."""
+    _, h = start('refresher')
+    assert status(h)['entry']['status'] == 'ready'
+    first = client.get('/api/profile', headers=h).json()['profile']
+    r = client.post('/api/entry/refresh', headers=h)
+    assert r.status_code == 200, r.text
+    after = client.get('/api/entry/refresh', headers=h).json()
+    assert after['error'] is None and after['profile']['status'] == 'ready' and after['profile']['id'] != first['id']
+
+    monkeypatch.setattr(api, 'fetch_public_posts', lambda _: (_ for _ in ()).throw(RuntimeError('boom')))
+    assert client.post('/api/entry/refresh', headers=h).status_code == 200
+    failed = client.get('/api/entry/refresh', headers=h).json()
+    assert failed['error'] and failed['profile']['id'] == after['profile']['id'] and failed['profile']['status'] == 'ready'
+
+
+def test_refresh_needs_blog_id():
+    r = client.post('/api/entry/start', json={'blog_id': None, 'request_id': str(uuid.uuid4())})
+    h = {'Authorization': 'Bearer ' + r.json()['token']}
+    assert client.post('/api/entry/refresh', headers=h).status_code == 400
+
+
+
+def test_default_user_can_switch_default_style(monkeypatch):
+    """[프로필 > 문체 바꾸기] 기본 문체로 시작한 사람만 다른 기본 문체로 바꿀 수 있다."""
+    one = sample_default()
+    two = {**sample_default(), 'id': 'other', 'name': '다른 문체'}
+    two['profile']['features']['voice'] = {**two['profile']['features']['voice'], 'ending': '다른 말끝'}
+    monkeypatch.setattr(default_profiles, 'DEFAULT_PROFILES', [one, two])
+    _, h = start(None)
+    # 아직 고르기 전에는 바꾸기가 아니라 고르기
+    assert client.post('/api/entry/default/change', json={'profile_id': 'other'}, headers=h).status_code == 409
+    assert client.post('/api/entry/default', json={'profile_id': one['id']}, headers=h).status_code == 200
+    assert client.post('/api/entry/default/change', json={'profile_id': 'absent'}, headers=h).status_code == 404
+    r = client.post('/api/entry/default/change', json={'profile_id': 'other'}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()['profile']['features']['voice']['ending'] == '다른 말끝'
+    assert r.json()['entry']['source'] == 'default'
+    assert status(h)['profile']['features']['voice']['ending'] == '다른 말끝'
+    # 블로그 문체로 들어온 사람은 바꿀 수 없다
+    _, hp = start('someone')
+    status(hp)
+    assert client.post('/api/entry/default/change', json={'profile_id': 'other'}, headers=hp).status_code == 409

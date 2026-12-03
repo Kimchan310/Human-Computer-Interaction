@@ -1,4 +1,4 @@
-/* 시작 화면 (DESIGN.md 6장): 사이드바 없이 가운데, 홈 첫 화면과 같은 세이지 번짐 */
+/* 시작 화면 (DESIGN.md 5-1): 사이드바 없이 가운데, 홈 첫 화면과 같은 세이지 번짐 */
 .page {
   position: relative; min-height: 100vh; overflow: hidden; padding: 48px 16px;
   display: flex; align-items: center; justify-content: center;

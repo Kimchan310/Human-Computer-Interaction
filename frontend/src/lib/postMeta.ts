@@ -32,3 +32,23 @@ export const markMemoUsed = (user: string, memoId: string, postId?: string) => {
 /** 글을 어떻게 시작했는지 (1-1 / 1-2 / 1-3의 첫 메시지) */
 export const startMeta = (user: string, id: string) => readJSON<StartMeta | null>(`start:${user}:${id}`, null);
 export const saveStartMeta = (user: string, id: string, meta: StartMeta) => writeJSON(`start:${user}:${id}`, meta);
+
+/**
+ * [임시저장] (화면에서만 정하는 저장). 서버는 매번 글을 저장하지만,
+ * 내 글 · 사이드바 · 이어 쓰기에는 사용자가 [임시저장]을 누른 글(또는 완성한 글)만 보인다.
+ * sig: 저장할 때 글 모양 요약. 지금 글과 다르면 "저장 안 한 변경"이 있다.
+ */
+export type SavedMark = { at: string; sig: string };
+export const savedMarks = (user: string) => readJSON<Record<string, SavedMark>>(`saved:${user}`, {});
+export const markSaved = (user: string, id: string, sig: string) => {
+  writeJSON(`saved:${user}`, { ...savedMarks(user), [id]: { at: new Date().toISOString(), sig } });
+  window.dispatchEvent(new Event('drafts-change')); // 사이드바 '쓰다 만 글'을 바로 고친다
+};
+
+/** 글 모양 요약: 제목 + 문단(글자·잠금·사진) + 대화 수. 같으면 저장한 그대로다. */
+export function articleSig(article: { title: string; blocks: { text: string; locked?: boolean; image_ids?: string[] }[] }, turns: number): string {
+  const raw = JSON.stringify([article.title, article.blocks.map((b) => [b.text, !!b.locked, b.image_ids ?? []]), turns]);
+  let h = 0;
+  for (let i = 0; i < raw.length; i++) h = (Math.imul(31, h) + raw.charCodeAt(i)) | 0;
+  return `${raw.length}:${h}`;
+}
