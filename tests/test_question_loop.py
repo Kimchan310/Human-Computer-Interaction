@@ -337,3 +337,29 @@ def test_apply_edit_output_keeps_locked_and_records_removed():
     new = apply_edit_output(cur, out)
     assert [b.text for b in new.blocks if b.id == "a"] == ["직접 쓴 문단"]
     assert "뺄 문장" not in new.plain_text() and new.deleted_texts == ["뺄 문장"]
+
+
+# ---------------------------------------------------------------- 진행도가 꽉 참 → 자동 종료
+def test_complete_withdraws_unseen_question_and_finishes_once():
+    from server.question_loop import COMPLETE_MESSAGE
+    llm = FakeLLM(tails=["조명은 어땠어요?", "Q2", "Q3"])
+    loop = QuestionLoop(llm, FakeSearch(make_docs(15)))
+    s, _ = loop.start()
+    loop.handle_user_message(s, "성수동 카페에 다녀왔어요")
+    n_asked = len(s.asked_questions)
+    assert loop.complete(s)
+    assert s.finished and s.finish_reason == "complete" and s.completed
+    assert s.conversation[-1].content == COMPLETE_MESSAGE
+    assert all(m.content != "조명은 어땠어요?" for m in s.conversation)        # 아직 안 보인 질문은 거둬들임
+    assert len(s.asked_questions) == n_asked - 1
+    loop.reopen(s, [])
+    assert not loop.complete(s)                                                 # 더 쓰러 가기 뒤엔 자동 종료 안 함
+
+
+def test_round_fixes_must_have():
+    llm = FakeLLM(tails=["Q1"])
+    loop = QuestionLoop(llm, FakeSearch(make_docs(15)))
+    s, _ = loop.start()
+    s.all_aspects = {"분위기": {"조명": ["x1", "x2", "x3"]}}
+    loop.handle_user_message(s, "성수동 카페에 다녀왔어요")
+    assert s.must_have_fixed == ["분위기/조명"]

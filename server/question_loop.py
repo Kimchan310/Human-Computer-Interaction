@@ -26,6 +26,7 @@ import re
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
+from .metrics import fix_must_have
 from .state import AskedQuestion, CachedDoc, Message, SessionState
 
 MAX_ROUNDS = 3
@@ -34,6 +35,7 @@ DOCS_PER_ROUND = 10
 MAX_FOLLOWUPS = 2
 
 CLOSING_MESSAGE = "질문은 여기까지예요. 지금까지 들려주신 이야기로 글을 정리해 볼게요."
+COMPLETE_MESSAGE = "글이 완성됐어요! 지금까지 들려주신 이야기로 글을 마무리할게요."
 SKIP_MESSAGE = "(이 질문은 넘어갈게요)"
 REOPEN_MESSAGE = "좋아요, 조금 더 이야기해 볼게요. 글에 아직 부족한 부분부터 여쭤볼게요."
 NO_EXPERIENCE_MESSAGE = ("괜찮아요! 아직 떠오르는 경험이 없다면 주제를 추천받아 볼 수도 있어요. "
@@ -274,6 +276,7 @@ class QuestionLoop:
         s.round += 1
         s.aspect_map = self.step3_aspects(s)
         merge_aspects(s.all_aspects, s.aspect_map)
+        fix_must_have(s)                     # 들어가야 할 내용은 처음 정해지면 고정
         s.round_active = True
         return True
 
@@ -284,11 +287,26 @@ class QuestionLoop:
         s.conversation.append(msg)
         return reply_text(msg)
 
-    def _finish(self, s: SessionState, reason: str) -> str:
+    def complete(self, s: SessionState) -> bool:
+        """진행도가 꽉 참 → 시스템이 질문을 끝낸다 ('글이 완성됐어요!').
+        글 반영 뒤에 부르므로, 그 전에 만들어 두었지만 아직 화면에 안 보인 다음 질문은 거둬들인다.
+        '더 쓰러 가기'로 다시 연 뒤에는 자동으로 끝내지 않는다."""
+        if s.finished or s.completed:
+            return False
+        last = s.conversation[-1] if s.conversation else None
+        if (last and last.role == "assistant" and s.asked_questions and s.asked_questions[-1].kind != "opening"
+                and last.content == s.asked_questions[-1].question):
+            s.conversation.pop()
+            s.asked_questions.pop()
+        s.completed = True
+        self._finish(s, "complete", COMPLETE_MESSAGE)
+        return True
+
+    def _finish(self, s: SessionState, reason: str, message: str = CLOSING_MESSAGE) -> str:
         s.finished, s.finish_reason = True, reason
         s.current_tail, s.round_active = None, False
-        s.conversation.append(Message(role="assistant", content=CLOSING_MESSAGE))
-        return CLOSING_MESSAGE
+        s.conversation.append(Message(role="assistant", content=message))
+        return message
 
     # ================================================================ Step 1~5
     def step1_query(self, s: SessionState) -> tuple:

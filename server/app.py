@@ -22,6 +22,7 @@
     POST /api/sessions/{id}/messages   {message, stop, skip, include}  답변 → 다음 질문 (include=false: 반영 없이 넘어가기)
                                        글 수정 부탁("○○ 아래로 옮겨줘")이면 글만 고치고 같은 질문 (응답에 edited: true)
     POST /api/sessions/{id}/draft                             실시간 글 갱신 (질문이 끝났으면 최종 완성)
+                                                              + 진행도 계산, 꽉 차면 질문 자동 종료 ('글이 완성됐어요!')
     PUT  /api/sessions/{id}/article                           사용자가 고친 글 저장 (잠금)
     POST /api/sessions/{id}/metrics                           지표 계산
     POST /api/sessions/{id}/continue                          '더 쓰러 가기'
@@ -46,7 +47,7 @@ load_dotenv(Path(__file__).resolve().parent / ".env")
 from . import storage  # noqa: E402
 from .draft_writer import (apply_edit_output, apply_user_edit, edit_by_request, merge_draft,  # noqa: E402
                            write_draft)
-from .metrics import compute_metrics  # noqa: E402
+from .metrics import compute_metrics, length_target  # noqa: E402
 from .question_loop import QuestionLoop, wants_to_stop  # noqa: E402
 from .state import Article, Block, SessionState  # noqa: E402
 from .style_profile import build_profile, fetch_latest_posts  # noqa: E402
@@ -451,7 +452,8 @@ def continue_writing(session_id: str, user: dict = Depends(current_user)):
     if not working.finished:
         raise HTTPException(409, "아직 대화가 진행 중이에요.")
     if working.metrics is None or working.metrics.text_hash != working.article.text_hash():
-        working.metrics = _llm_errors(lambda: compute_metrics(working, complete_json))
+        target = length_target(storage.latest_profile(user["id"], ready_only=True))
+        working.metrics = _llm_errors(lambda: compute_metrics(working, complete_json, target))
     reply = _llm_errors(lambda: loop.reopen(working, list(working.metrics.missing)))
     with session_lock(session_id):
         latest = _load(user, session_id)
@@ -489,13 +491,32 @@ def update_draft(session_id: str, user: dict = Depends(current_user)):
         if final:
             latest.final_turns = snapshot.material_count()
         _save(user, latest)
-    return {"state": latest.public_view()}
+    return {"state": _update_progress(user, latest, profile).public_view()}
+
+
+def _update_progress(user: dict, s: SessionState, profile) -> SessionState:
+    """글 반영 뒤 진행도(지표)를 다시 계산한다. 꽉 차면 질문을 끝낸다 ('글이 완성됐어요!').
+    지표 계산이 실패해도 글 반영은 이미 저장됐으므로 오류로 돌려주지 않는다 (진행도만 그대로)."""
+    try:
+        metrics = compute_metrics(s, complete_json, length_target(profile))
+    except (LLMError, _APIError, FileNotFoundError):
+        return s
+    with session_lock(s.session_id):
+        latest = _load(user, s.session_id)
+        if latest.article.text_hash() != metrics.text_hash:   # 그사이 사용자가 글을 고침 → 다음 반영 때 계산
+            return latest
+        latest.metrics = metrics
+        if metrics.progress >= 1:
+            loop.complete(latest)
+        _save(user, latest)
+    return latest
 
 
 @app.post("/api/sessions/{session_id}/metrics")
 def update_metrics(session_id: str, user: dict = Depends(current_user)):
     snapshot = _load(user, session_id)
-    metrics = _llm_errors(lambda: compute_metrics(snapshot, complete_json))
+    target = length_target(storage.latest_profile(user["id"], ready_only=True))
+    metrics = _llm_errors(lambda: compute_metrics(snapshot, complete_json, target))
     with session_lock(session_id):
         latest = _load(user, session_id)
         latest.metrics = metrics

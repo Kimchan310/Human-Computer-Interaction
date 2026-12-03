@@ -1,6 +1,6 @@
 /** 왼쪽 칸: 실제 네이버 블로그 글처럼 보이는 글 미리보기 + 하단 바 (SPEC 5-1) */
 import { useState } from 'react';
-import { materialLevel, type Material } from '../../api/convert';
+import { materialLevel, PROGRESS_STEPS, progressSteps } from '../../api/convert';
 import type { BackendArticle } from '../../api/types';
 import { Feature } from '../../components/Feature';
 import { Icon } from '../../components/Icon';
@@ -8,15 +8,10 @@ import { isOn } from '../../features';
 import styles from './Write.module.css';
 import { t } from '../../i18n';
 
-const MATERIAL: Record<Material, { label: string; on: number; hint: string }> = {
-  none: { label: '아직', on: 0, hint: '이야기를 들려주면 채워져요' },
-  low: { label: '부족', on: 1, hint: '몇 가지만 더 들려주면 좋아요' },
-  ok: { label: '적당', on: 2, hint: '지금 완료해도 괜찮아요' },
-  rich: { label: '넉넉', on: 3, hint: '' },
-};
-
 type Props = {
   article: BackendArticle;
+  progress: number;
+  suggestTopic: string | null;
   blogName: string;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
@@ -33,7 +28,7 @@ export function ArticlePane(p: Props) {
   const blocks = article.blocks.filter((b) => b.text.trim());
   const empty = blocks.length === 0;
   const material = materialLevel(blocks);
-  const m = MATERIAL[material];
+  const filled = progressSteps(p.progress);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
 
@@ -150,15 +145,29 @@ export function ArticlePane(p: Props) {
         </div>
         <div className={styles.footerGroup}>
           {isOn('materialMeter') && (
-            <span className={styles.meter} title={t('글 길이로 어림해요')}>
-              {t('글 재료')} <b>{t(m.label)}</b>
-              <span aria-hidden="true" className={styles.meterBar}>
-                {[0, 1, 2].map((i) => (
-                  <span key={i} className={i < m.on ? styles.meterOn : undefined} />
-                ))}
+            <div className={styles.meterWrap}>
+              <span
+                className={styles.meter}
+                title={t('분량, 들어가야 할 내용, 나만의 이야기로 어림해요')}
+                role="meter"
+                aria-label={t('글 완성도')}
+                aria-valuemin={0}
+                aria-valuemax={PROGRESS_STEPS}
+                aria-valuenow={filled}
+              >
+                {t('글 완성도')}
+                <span aria-hidden="true" className={styles.meterBar}>
+                  {Array.from({ length: PROGRESS_STEPS }, (_, i) => (
+                    <span key={i} className={i < filled ? styles.meterOn : undefined} />
+                  ))}
+                </span>
               </span>
-              {m.hint && <span className={styles.meterHint}>· {t(m.hint)}</span>}
-            </span>
+              {p.suggestTopic && (
+                <span className={styles.meterSuggest}>
+                  {t('‘{item}’에 대한 내용을 작성해보는 것은 어떤가요?', { item: p.suggestTopic })}
+                </span>
+              )}
+            </div>
           )}
           <button
             type="button"
