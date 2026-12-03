@@ -1,5 +1,5 @@
 /**
- * 공통 사이드바 (design/blow/DESIGN.md 4장, 시안 Sidebar.dc.html).
+ * 공통 사이드바 (design/DESIGN.md 4-1, 시안 Sidebar.dc.html).
  * 메뉴 순서는 홈 → 글쓰기 → 분석 → 내 글 → 메모 → 프로필 (홈 화면이 첫 채팅창 → 분석 대시보드 순이라서).
  * 기본은 접힘(아이콘만 72px), 맨 위 버튼으로 펼침(240px: 이름 + 쓰다 만 글 3개 + 언어·로그아웃).
  * 펼침 상태는 브라우저에 저장하고, 글쓰기 대화(/write/:id)에서는 늘 접는다. 좁은 화면에서는 하단 탭바.
@@ -10,7 +10,7 @@ import { listSessions } from '../api/sessions';
 import type { SessionSummary } from '../api/types';
 import { t, useLang } from '../i18n';
 import { useAuth } from '../lib/auth';
-import { doneIds } from '../lib/postMeta';
+import { doneIds, savedMarks } from '../lib/postMeta';
 import { readJSON, writeJSON } from '../lib/storage';
 import { Icon } from './Icon';
 import styles from './Sidebar.module.css';
@@ -56,17 +56,33 @@ export function Sidebar() {
   // 쓰다 만 글 최근 3개 (펼쳤을 때만 불러온다)
   const [drafts, setDrafts] = useState<SessionSummary[]>([]);
   const userKey = String(user?.id ?? '');
+  const [savedTick, setSavedTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setSavedTick((n) => n + 1);
+    window.addEventListener('drafts-change', bump);
+    return () => window.removeEventListener('drafts-change', bump);
+  }, []);
   useEffect(() => {
     if (!open) return;
     let alive = true;
     const done = new Set(doneIds(userKey));
+    const saved = savedMarks(userKey); // [임시저장]한 글만
     listSessions()
-      .then((r) => alive && setDrafts(r.sessions.filter((s) => s.title && !done.has(s.id)).slice(0, 3)))
+      .then(
+        (r) =>
+          alive &&
+          setDrafts(
+            r.sessions
+              .filter((s) => saved[s.id] && !done.has(s.id))
+              .sort((a, b) => saved[b.id].at.localeCompare(saved[a.id].at))
+              .slice(0, 3),
+          ),
+      )
       .catch(() => alive && setDrafts([]));
     return () => {
       alive = false;
     };
-  }, [open, pathname, userKey]);
+  }, [open, pathname, userKey, savedTick]);
 
   return (
     <nav aria-label={t('주요 메뉴')} className={open ? styles.navOpen : styles.nav}>
@@ -102,7 +118,7 @@ export function Sidebar() {
           <div className={styles.drafts}>
             {drafts.map((d) => (
               <Link key={d.id} to={`/write/${d.id}`} className={styles.draft}>
-                {d.title}
+                {d.title || t('제목 없는 글')}
               </Link>
             ))}
           </div>

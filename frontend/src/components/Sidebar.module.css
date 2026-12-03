@@ -1,4 +1,4 @@
-/* 값은 design/blow/Sidebar.dc.html 그대로 */
+/* 값은 design/Sidebar.dc.html 그대로 */
 .nav {
   flex: 0 0 72px; width: 72px; height: 100%; padding: 18px 12px; display: flex; flex-direction: column; gap: 6px;
   background: var(--bg); border-right: 1px solid var(--line); overflow: hidden; white-space: nowrap;

@@ -1,7 +1,7 @@
 /**
  * 2-2 대화 화면의 상태: 백엔드 세션(대화 + 글) + 프런트에만 있는 것(결과 카드, 진행 표시, 오류).
  *
- * 답을 보낼 때 (SPEC 5-5):
+ * 답을 보낼 때 (DESIGN.md 5-5):
  *   진행 "읽는 중" → POST messages → "글에 반영하는 중" → POST draft → 결과 카드 [되돌리기] → 다음 질문 카드
  *   다음 질문은 POST messages 응답에 이미 있지만, 글 반영이 끝날 때까지 숨겨서 위 순서를 지킨다.
  *   진행도(POST progress)는 LLM을 한 번 더 불러 오래 걸리므로, 글을 보여 준 뒤 뒤에서 받는다.
@@ -12,7 +12,7 @@ import { ApiError } from '../../api/client';
 import {
   buildTimeline,
   diffBlocks,
-  resultText,
+  freshSentences,
   revertChanges,
   type Extra,
   type Pending,
@@ -50,6 +50,8 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
   const [failure, setFailure] = useState<Failure | null>(null);
   const [savingCount, setSavingCount] = useState(0);
   const [flashIds, setFlashIds] = useState<string[]>([]);
+  /** 이번 답으로 새로 생기거나 바뀐 문장 (문단 id → 문장). 다음 답이 반영될 때까지 왼쪽 글에 은은하게 칠한다. 대화창에는 안 보인다. */
+  const [freshMarks, setFreshMarks] = useState<Record<string, string[]>>({});
   const [input, setInput] = useState('');
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [analyzing, setAnalyzing] = useState(false);
@@ -173,11 +175,14 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
         const r = await api.writeDraft(sessionId, { onSlow: markSlow, onVerySlow: markVerySlow });
         const changes = diffBlocks(before, r.state.article.blocks);
         setState(r.state);
-        const final = r.state.finished;
-        if (changes.length > 0) {
-          addExtra({ kind: 'result', at, text: resultText(changes, final), changes, undone: false, final });
-          flash(changes.filter((c) => c.kind !== 'removed').map((c) => c.id));
-        }
+        // 같은 답에서 글 수정 부탁으로 바뀐 문장이 있으면 함께 칠한다
+        const fresh = freshSentences(before, r.state.article.blocks);
+        setFreshMarks((prev) => {
+          const out: Record<string, string[]> = {};
+          for (const id of new Set([...Object.keys(prev), ...Object.keys(fresh)])) out[id] = [...(prev[id] ?? []), ...(fresh[id] ?? [])];
+          return out;
+        });
+        flash(changes.filter((c) => c.kind !== 'removed').map((c) => c.id)); // 사진 블록만 반짝인다 (글 문장은 칠하기로)
         await autoPlace(); // 새 문단 뒤에 맞는 사진이 있으면 넣는다
         refreshProgress(); // 기다리지 않는다: 글과 결과 카드를 먼저 보여 준다
       } catch (e) {
@@ -241,6 +246,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
       const willApply = (!!userText && body.include !== false) || !!body.stop;
       const steps = willApply ? [STEP_READ, STEP_APPLY] : [STEP_READ];
       setPending({ steps, current: 0, userText, slow: false });
+      if (userText) setFreshMarks({}); // 다음 답을 보내면 지난 답의 칠은 바로 지운다
       seqRef.current++;
       try {
         let next: SessionState;
@@ -259,10 +265,8 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
         setState(next);
         // 글 수정 부탁("○○ 아래로 옮겨줘")은 서버가 이 요청에서 바로 글을 고친다 → 결과 카드 [되돌리기]
         const edited = diffBlocks(before.article.blocks, next.article.blocks);
-        if (edited.length > 0) {
-          addExtra({ kind: 'result', at: holdFrom, text: resultText(edited, false), changes: edited, undone: false });
-          flash(edited.filter((c) => c.kind !== 'removed').map((c) => c.id));
-        }
+        setFreshMarks(freshSentences(before.article.blocks, next.article.blocks)); // 새 답: 지난 표시는 지운다
+        flash(edited.filter((c) => c.kind !== 'removed').map((c) => c.id)); // 사진 블록만 반짝인다 (글 문장은 칠하기로)
         if (next.draft_stale) await runDraft(next.article.blocks, holdFrom);
         return true;
       } catch (e) {
@@ -350,13 +354,49 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     [saveBlocks],
   );
 
-  /** [+ 문단 직접 쓰기]: 사용자가 쓴 문단은 잠가서 Bloex가 고치지 않게 한다 (서버의 locked = 사용자가 쓴 문단). */
-  const addParagraph = useCallback(
-    (text: string) => {
+  /**
+   * 왼쪽 글을 블로그처럼 직접 고친다. 사용자가 고치거나 쓴 문단은 Bloex가 다시 고치지 않도록
+   * 서버에 locked로 저장한다 (화면에 잠금 표시는 없다). 새 문단 id는 여기서 만들어 커서가 그대로 따라간다.
+   */
+  const newBlockId = () => 'b_' + Math.random().toString(16).slice(2, 12).padEnd(10, '0');
+
+  /** 문단 하나를 parts로 바꾼다: [] = 문단 빼기, [a] = 고치기, [a, b, …] = 엔터로 나누기. 새로 생긴 문단 id를 돌려준다. */
+  const setParagraph = useCallback(
+    (id: string, parts: string[]): string[] => {
       const s = stateRef.current;
-      const t = text.trim();
-      if (!s || !t) return;
-      void saveBlocks([...s.article.blocks, { id: '', text: t, locked: true }]);
+      const b = s?.article.blocks.find((x) => x.id === id);
+      if (!s || !b) return [];
+      if (parts.length === 1 && parts[0] === b.text) return [];
+      const added = parts.slice(1).map(() => newBlockId());
+      const next = parts.length === 0 ? [] : [{ ...b, text: parts[0], locked: true }, ...parts.slice(1).map((text, k) => ({ id: added[k], text, locked: true }))];
+      void saveBlocks(s.article.blocks.flatMap((x) => (x.id === id ? next : [x])));
+      return added;
+    },
+    [saveBlocks],
+  );
+
+  /** 문단 맨 앞에서 지우기(Backspace): 앞 문단에 이어 붙인다 */
+  const mergeParagraphs = useCallback(
+    (prevId: string, id: string, text: string) => {
+      const s = stateRef.current;
+      if (!s) return;
+      void saveBlocks(
+        s.article.blocks
+          .filter((x) => x.id !== id)
+          .map((x) => (x.id === prevId ? { ...x, text: x.text + text, locked: true } : x)),
+      );
+    },
+    [saveBlocks],
+  );
+
+  /** 글 끝에 새 문단 (빈 글에 바로 쓰기 시작할 때). 새 문단 id를 돌려준다. */
+  const addParagraph = useCallback(
+    (text: string): string | null => {
+      const s = stateRef.current;
+      if (!s) return null;
+      const id = newBlockId();
+      void saveBlocks([...s.article.blocks, { id, text, locked: true }]);
+      return id;
     },
     [saveBlocks],
   );
@@ -543,6 +583,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     failure,
     saving: savingCount > 0,
     flashIds,
+    freshMarks,
     input,
     setInput,
     busy: pending !== null,
@@ -551,6 +592,8 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     pause: () => talk({ stop: true }),
     resume,
     toggleLock,
+    setParagraph,
+    mergeParagraphs,
     addParagraph,
     setTitle,
     photos,

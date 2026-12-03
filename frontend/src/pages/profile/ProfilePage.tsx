@@ -1,18 +1,19 @@
 /**
- * 프로필 (SPEC 8장): 현재 작업 세션의 문체 조회·편집. 공유 캐시 및 기본 프로필 원본은 수정하지 않는다.
- * 모양은 DESIGN.md 6장: 내 정보 한 줄 → 숫자 한 줄 → 말투 박스 → 세션 안내.
+ * 프로필 (DESIGN.md 5-9): 현재 작업 세션의 문체 조회·편집. 공유 캐시 및 기본 프로필 원본은 수정하지 않는다.
+ * 모양: 내 정보 한 줄 → 숫자 한 줄 → 문체 (요약 → 말투 · 글 구조 → 예시 문단).
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { listMemos } from '../../api/memos';
-import { editTone, getProfile, splitFeatures, type LayoutFeatures, type VoiceFeatures } from '../../api/profile';
+import { editTone, getProfile, refreshProfile, refreshStatus, splitFeatures, type LayoutFeatures, type VoiceFeatures } from '../../api/profile';
 import type { Profile } from '../../api/types';
 import { Feature } from '../../components/Feature';
+import { Icon } from '../../components/Icon';
+import { DefaultProfileSelector } from '../../features/entry/DefaultProfileSelector';
+import { changeDefaultProfile, getEntry } from '../../features/entry/service';
 import { useAuth } from '../../lib/auth';
 import { blogIdOf } from '../../lib/blog';
 import { NICKNAME_MAX, useNickname } from '../../lib/nickname';
-import { shortDate } from '../../lib/date';
 import { usePosts } from '../../lib/posts';
-import { AccountSection } from './AccountSection';
 import ui from '../../components/ui.module.css';
 import styles from './Profile.module.css';
 import { t } from '../../i18n';
@@ -42,7 +43,7 @@ const GROUPS: [Group, string, [string, string, 'text' | 'list'][]][] = [
 ];
 
 export function ProfilePage() {
-  const { user, entry } = useAuth();
+  const { user, entry, updateEntry } = useAuth();
   const { nickname, fallback, save: saveNickname } = useNickname();
   const [nameDraft, setNameDraft] = useState<string | null>(null); // null = 보기 모드
   const { posts } = usePosts(String(user?.id ?? ''));
@@ -52,6 +53,8 @@ export function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
   const [toneDraft, setToneDraft] = useState<Record<string, string> | null>(null); // null = 보기 모드
   const [busy, setBusy] = useState(false);
+  // [문체 바꾸기]: 기본 문체로 시작한 사람은 다른 기본 문체로 다시 고를 수 있다
+  const [picking, setPicking] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -70,12 +73,43 @@ export function ProfilePage() {
       .catch(() => setMemoCount(0));
   }, [load]);
 
-  // 분석 중이면 3초마다 다시 본다
+  // 분석 중이면 3초마다 다시 본다. 동기화가 실패했으면 이유를 보여 주고 이전 문체를 그대로 둔다
+  const [syncError, setSyncError] = useState<string | null>(null);
   useEffect(() => {
     if (profile?.status !== 'building') return;
-    const t = window.setInterval(() => void load(), 3000);
-    return () => window.clearInterval(t);
-  }, [profile?.status, load]);
+    const timer = window.setInterval(async () => {
+      try {
+        const r = await refreshStatus();
+        setProfile(r.profile);
+        if (r.error) setSyncError(r.error);
+        // 다시 분석이 끝나면 기본 문체 → 내 블로그 문체가 됐을 수 있다
+        if (r.profile?.status !== 'building') getEntry().then((e) => updateEntry(e.entry)).catch(() => {});
+      } catch {
+        void load();
+      }
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [profile?.status, load, updateEntry]);
+
+  /** [동기화]: 블로그 최신 글로 문체·글 구조를 다시 분석한다 */
+  const sync = async () => {
+    setSyncError(null);
+    setError(null);
+    try {
+      setProfile((await refreshProfile()).profile);
+    } catch (e) {
+      setSyncError(e instanceof Error ? e.message : t('문체를 다시 분석하지 못했어요. 잠시 후 다시 시도해 주세요.'));
+    }
+  };
+  const canSync = !!entry?.blog_id && profile?.status !== 'building' && !toneDraft && !picking;
+
+  const usesDefault = entry?.source === 'default' && profile?.status === 'ready';
+  const changeStyle = async (id: string) => {
+    const r = await changeDefaultProfile(id);
+    setProfile(r.profile);
+    updateEntry(r.entry);
+    setPicking(false);
+  };
 
   /** 편집 칸 키는 'voice.tone'처럼 갈래.항목 */
   const startToneEdit = () => {
@@ -137,6 +171,21 @@ export function ProfilePage() {
     ([, x]) => typeof x === 'string' && x,
   );
   const lines = [...voiceLines, ...layoutLines];
+  // 예시 문단 박스가 실제로 보일 때만 true (아래 렌더 조건과 같다)
+  const hasExample = loaded && !toneDraft && profile?.status === 'ready' && lines.length > 0 && !!profile.examples?.[0];
+  const toneEditBtn = (
+    <Feature name="toneEdit">
+      <button
+        type="button"
+        className={ui.btnDark}
+        onClick={startToneEdit}
+        disabled={profile?.status !== 'ready' || !profile.features}
+        title={t('변경 내용은 현재 세션에만 적용됩니다')}
+      >
+        {t('말투 직접 고치기')}
+      </button>
+    </Feature>
+  );
 
   return (
     <main className={ui.page}>
@@ -153,7 +202,7 @@ export function ProfilePage() {
                 <b>{nickname}</b>
                 <span>{blogId ? `blog.naver.com/${blogId}` : t('기본 문체로 작성해요')}</span>
               </div>
-              <button type="button" className={ui.btnSoft} onClick={() => setNameDraft(nickname)}>
+              <button type="button" className={ui.btnDark} onClick={() => setNameDraft(nickname)}>
                 {t('닉네임 바꾸기')}
               </button>
             </>
@@ -178,7 +227,7 @@ export function ProfilePage() {
               <button type="submit" className={ui.btnDark}>
                 {t('저장')}
               </button>
-              <button type="button" className={ui.btnSoft} onClick={() => setNameDraft(null)}>
+              <button type="button" className={ui.btnDark} onClick={() => setNameDraft(null)}>
                 {t('취소')}
               </button>
               <span className={styles.hint}>{t('비워 두면 {name}(으)로 돌아가요', { name: fallback })}</span>
@@ -194,16 +243,32 @@ export function ProfilePage() {
 
         <section className={styles.tone} aria-labelledby="tone-title">
           <div className={styles.toneHead}>
-            <h2 id="tone-title" className={styles.toneTitle}>{t('Bloex가 파악한 내 말투')}</h2>
-            {profile?.status === 'ready' && (
-              <p className={styles.toneMeta}>
-                {entry?.source === 'default' ? t('선택한 기본 문체') : t('블로그 공개 글 {n}개를 읽었어요', { n: profile.post_count })} ·{' '}
-                {shortDate(profile.created_at)}
-              </p>
-            )}
+            <div className={styles.toneTitleRow}>
+              <h2 id="tone-title" className={styles.toneTitle}>{entry?.source === 'default' ? t('지금 쓰는 문체') : t('Bloex가 파악한 내 문체')}</h2>
+              {entry?.blog_id && entry.source !== 'default' && (
+                <button
+                  type="button"
+                  className={profile?.status === 'building' ? styles.syncSpinning : styles.syncBtn}
+                  onClick={() => void sync()}
+                  disabled={!canSync}
+                  aria-label={t('최신 글로 다시 분석하기')}
+                  title={profile?.status === 'building' ? t('최신 글로 다시 분석하는 중…') : t('최신 글로 다시 분석하기')}
+                >
+                  <Icon name="sync" size={18} strokeWidth={1.9} />
+                </button>
+              )}
+              {usesDefault && !picking && (
+                <button type="button" className={`${ui.btnDark} ${styles.toneChange}`} disabled={!!toneDraft} onClick={() => setPicking(true)}>
+                  {t('문체 바꾸기')}
+                </button>
+              )}
+            </div>
           </div>
 
-          {!loaded ? (
+          {syncError && <p className={ui.error}>{syncError}</p>}
+          {picking ? (
+            <DefaultProfileSelector heading={false} onChange={changeStyle} onCancel={() => setPicking(false)} />
+          ) : !loaded ? (
             <p className={ui.muted}>{t('불러오는 중…')}</p>
           ) : profile?.status === 'building' ? (
             <p className={styles.progress} role="status">
@@ -267,9 +332,12 @@ export function ProfilePage() {
                   </div>
                 ))}
               </div>
-              {profile?.examples?.[0] && (
+              {hasExample && profile?.examples?.[0] && (
                 <figure className={styles.example}>
-                  <figcaption>{t('내 블로그에서 찾은 이런 문단을 참고해 써요')}</figcaption>
+                  <div className={styles.exampleHead}>
+                    <figcaption>{t('내 블로그에서 찾은 이런 문단을 참고해 써요')}</figcaption>
+                    {toneEditBtn}
+                  </div>
                   <p>{profile.examples[0].excerpt}</p>
                 </figure>
               )}
@@ -277,33 +345,23 @@ export function ProfilePage() {
           )}
 
           {error && <p className={ui.error}>{error}</p>}
-          <div className={styles.actions}>
+          {/* 예시 문단 박스가 있으면 [말투 직접 고치기]는 그 박스 안 오른쪽에 있다 */}
+          {!picking && (toneDraft || !hasExample) && <div className={styles.actions}>
             {toneDraft ? (
               <>
                 <button type="submit" form="tone-form" className={ui.btnDark} disabled={busy}>
                   {t('저장하기')}
                 </button>
-                <button type="button" className={ui.btnSoft} onClick={() => setToneDraft(null)}>
+                <button type="button" className={ui.btnDark} onClick={() => setToneDraft(null)}>
                   {t('취소')}
                 </button>
               </>
             ) : (
-              <Feature name="toneEdit">
-                <button
-                  type="button"
-                  className={ui.btnSoft}
-                  onClick={startToneEdit}
-                  disabled={profile?.status !== 'ready' || !profile.features}
-                  title={t('변경 내용은 현재 세션에만 적용됩니다')}
-                >
-                  {t('말투 직접 고치기')}
-                </button>
-              </Feature>
+              toneEditBtn
             )}
-          </div>
+          </div>}
         </section>
 
-        <AccountSection />
       </div>
     </main>
   );

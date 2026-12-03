@@ -1,5 +1,5 @@
 /**
- * 백엔드 응답 → 화면 모양 변환 (SPEC 12-2: 백엔드 응답이 화면과 다르면 여기서 맞춘다).
+ * 백엔드 응답 → 화면 모양 변환 (DESIGN.md 7-1: 백엔드 응답이 화면과 다르면 여기서 맞춘다).
  */
 import { ordinals } from '../lib/korean';
 import { isImageBlock, type BackendBlock, type SessionState } from './types';
@@ -34,7 +34,7 @@ export type ViewItem =
 
 export const SKIP_LEAD = '알겠어요, 그 질문은 넘어갈게요.';
 
-/** 시작 방법별 첫 메시지 (SPEC 5-2). 백엔드의 고정 첫 질문 대신 화면에 보여 준다. */
+/** 시작 방법별 첫 메시지 (DESIGN.md 5-4). 백엔드의 고정 첫 질문 대신 화면에 보여 준다. */
 export type Starter = 'free' | 'memo' | 'idle';
 export const STARTER_TEXT: Record<Starter, { text: string; sub?: string }> = {
   free: { text: '안녕하세요! 어디였는지, 뭘 먹었는지, 생각나는 대로 한 번에 적어 주세요.', sub: '문장이 아니어도, 단어만 적어도 괜찮아요. 사진이 있으면 먼저 올려도 돼요.' },
@@ -53,12 +53,9 @@ export function buildTimeline(state: SessionState, extras: Extra[], pending: Pen
   const pushExtras = (at: number) => {
     for (const e of extras) {
       if (e.at !== at) continue;
-      if (e.kind === 'result') {
-        // 저장된 문구 대신 지금 언어로 다시 만든다 (final이 없는 예전 기록은 문구로 판단)
-        const final = e.final ?? e.text.startsWith('지금까지');
-        const text = e.undone ? t('되돌렸어요.') : resultText(e.changes, final);
-        items.push({ kind: 'result', key: e.key, text, undone: e.undone, canUndo: !e.undone && e.changes.length > 0 });
-      } else if (e.kind === 'note') items.push({ kind: 'note', key: e.key, text: t(e.text) });
+      // 결과 카드("답을 둘째 문단에 반영했어요 · 되돌리기")는 대화창에 보이지 않는다. 바뀐 문장은 왼쪽 글에 칠해서 보여 준다 (예전 기록도 숨김)
+      if (e.kind === 'result') continue;
+      if (e.kind === 'note') items.push({ kind: 'note', key: e.key, text: t(e.text) });
       else items.push({ kind: 'user', key: e.key, text: t(e.text), target: e.target });
     }
   };
@@ -139,6 +136,31 @@ export function diffBlocks(beforeAll: BackendBlock[], afterAll: BackendBlock[]):
   return changes;
 }
 
+// ---------------------------------------------------------------- 방금 바뀐 문장 (왼쪽 글에 은은하게 칠하기)
+/**
+ * 문단 글을 문장 조각으로 나눈다. 조각을 이으면 원래 글과 똑같다 (칠할 자리를 글자 그대로 맞추기 위해).
+ * 문장 끝 = . ! ? … 와 뒤따르는 따옴표·괄호. 줄바꿈은 따로 한 조각.
+ */
+export function sentencePieces(text: string): string[] {
+  return text.match(/[^.!?…\n]+(?:[.!?…]+["'”’)\]]*)?|\n|[.!?…]+["'”’)\]]*/g) ?? [];
+}
+
+/** 이번 답으로 새로 생기거나 바뀐 문장: 문단 id → 문장 목록 (반영 전 글 어디에도 없던 문장만) */
+export function freshSentences(beforeAll: BackendBlock[], afterAll: BackendBlock[]): Record<string, string[]> {
+  const old = new Set(
+    beforeAll.filter((b) => !isImageBlock(b)).flatMap((b) => sentencePieces(b.text).map((x) => x.trim())),
+  );
+  const out: Record<string, string[]> = {};
+  for (const b of afterAll) {
+    if (isImageBlock(b) || !b.id) continue;
+    const fresh = sentencePieces(b.text)
+      .map((x) => x.trim())
+      .filter((x) => x.length > 1 && !old.has(x));
+    if (fresh.length > 0) out[b.id] = fresh;
+  }
+  return out;
+}
+
 export function resultText(changes: Change[], final: boolean): string {
   const touched = changes.filter((c) => c.kind !== 'removed').map((c) => c.index);
   if (final) return t('지금까지 들려준 이야기로 글 전체를 다듬었어요.');
@@ -163,7 +185,7 @@ export function revertChanges(current: BackendBlock[], changes: Change[]): Backe
   return blocks;
 }
 
-// ---------------------------------------------------------------- 글 재료 (SPEC: 글 길이로 계산)
+// ---------------------------------------------------------------- 글 재료 (DESIGN.md 5-5: 글 길이로 계산)
 export type Material = 'none' | 'low' | 'ok' | 'rich';
 
 export function materialLevel(blocks: BackendBlock[]): Material {

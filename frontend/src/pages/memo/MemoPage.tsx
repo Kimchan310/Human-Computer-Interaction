@@ -1,6 +1,7 @@
 /**
- * 메모 (/memo, DESIGN.md 5장, 시안 MemoFinal.dc.html).
- * 알약 입력창 → 세그먼트 탭(전체 / 아직 안 쓴 / 글로 쓴) → 테이프 붙인 메모지 3열. 저장·수정·삭제는 실제 API.
+ * 메모 (/memo, DESIGN.md 5-7, 시안 MemoFinal.dc.html).
+ * 알약 입력창 → 테이프 붙인 메모지 3열. 저장·수정·삭제는 실제 API.
+ * 메모로 글을 시작하면 그 메모는 지워지므로 전체 / 아직 안 쓴 / 글로 쓴 탭은 없앴다 (예전에 글로 쓴 메모는 초록빛 흰색 + "글로 쓴 메모").
  * 메모지는 크림색과 초록빛 흰색을 번갈아 칠하고, 글로 쓴 메모는 늘 초록빛 흰색이다.
  * "글로 씀"은 브라우저에 저장한 메모 ↔ 글 연결(postMeta)로 정한다.
  */
@@ -18,8 +19,6 @@ import ui from '../../components/ui.module.css';
 import styles from './Memo.module.css';
 import { t } from '../../i18n';
 
-type Filter = 'all' | 'unused' | 'used';
-
 export function MemoPage() {
   const { user } = useAuth();
   const userKey = String(user?.id ?? '');
@@ -27,7 +26,6 @@ export function MemoPage() {
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>('all');
   const [fresh, setFresh] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
 
@@ -53,13 +51,6 @@ export function MemoPage() {
 
   const all = memos ?? [];
   const isUsed = (m: Memo) => used.has(m.id) || m.id in links;
-  const unusedN = all.filter((m) => !isUsed(m)).length;
-  const shown = all.filter((m) => filter === 'all' || (filter === 'unused' ? !isUsed(m) : isUsed(m)));
-  const tabs: [Filter, string, number][] = [
-    ['all', t('전체'), all.length],
-    ['unused', t('아직 안 쓴'), unusedN],
-    ['used', t('글로 쓴'), all.length - unusedN],
-  ];
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
@@ -72,7 +63,6 @@ export function MemoPage() {
       setMemos((ms) => [memo, ...(ms ?? [])]);
       setText('');
       setFresh(memo.id);
-      if (filter === 'used') setFilter('all');
     } catch (err) {
       setError(err instanceof Error ? err.message : t('저장하지 못했어요.'));
     } finally {
@@ -131,14 +121,6 @@ export function MemoPage() {
         </form>
         {error && <p className={ui.error}>{error}</p>}
 
-        <div role="group" aria-label={t('메모 필터')} className={ui.seg}>
-          {tabs.map(([id, label, n]) => (
-            <button key={id} type="button" aria-pressed={filter === id} className={filter === id ? ui.segOn : ui.segBtn} onClick={() => setFilter(id)}>
-              {label} {n}
-            </button>
-          ))}
-        </div>
-
         {memos === null ? (
           <p className={ui.empty}>{t('불러오는 중…')}</p>
         ) : all.length === 0 ? (
@@ -157,11 +139,9 @@ export function MemoPage() {
               ))}
             </div>
           </section>
-        ) : shown.length === 0 ? (
-          <p className={ui.empty}>{t('여기에 해당하는 메모가 없어요')}</p>
         ) : (
           <div className={styles.board}>
-            {shown.map((m, i) => {
+            {all.map((m, i) => {
               const postId = links[m.id];
               const title = postId && postId in titles ? titles[postId] : undefined;
               const usedMemo = isUsed(m);
