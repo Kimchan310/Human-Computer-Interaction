@@ -58,8 +58,9 @@ def analyze(text, title, article_type, search, encode, settings: Settings, sourc
     matching = [d for d in refs if article_type and (d.get('article_type') or d.get('post_type')) == article_type]
     # 동일 유형이 충분할 때만 제한. 그렇지 않으면 검색된 주제 유사 문서로 보완한다.
     selected = matching[:settings.top_k] if len(matching) >= settings.min_references else (matching + [d for d in refs if d not in matching])[:settings.top_k]
+    references = [{'doc_id': d.get('doc_id'), 'title': d.get('title', ''), 'body': d['body'][:1800]} for d in selected]
     if len(selected) < settings.min_references:
-        return unavailable('insufficient_references', len(selected))
+        return {**unavailable('insufficient_references', len(selected)), 'references': references}
     ref_units = []
     for doc in selected:
         chunks = units(doc['body'])
@@ -111,4 +112,4 @@ def analyze(text, title, article_type, search, encode, settings: Settings, sourc
             'comparison_scope': 'same_type' if len(matching) >= settings.min_references else 'topic_fallback',
             'article_type': article_type, 'unit_similarity': unit_similarity, 'document_similarity': doc_similarity,
             'thresholds': {'medium': settings.medium, 'high': settings.high, 'calibrated': settings.calibrated},
-            'evidence': evidence}
+            'evidence': evidence, 'references': references}

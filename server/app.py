@@ -611,7 +611,8 @@ def _analysis_settings():
 
 
 def _analysis_key(s, settings):
-    return final_analysis_service.cache_key(s.article, s.article_type, settings, DEMO_MODE, s.source_doc_id, s.source_url)
+    return final_analysis_service.cache_key(s.article, s.article_type, settings, DEMO_MODE, s.source_doc_id, s.source_url,
+        {"metrics": s.metrics.model_dump() if s.metrics else None, "must_have": s.must_have_fixed, "aspects": s.all_aspects})
 
 
 def _run_final_analysis(user, snapshot, settings, key):
@@ -620,9 +621,14 @@ def _run_final_analysis(user, snapshot, settings, key):
             # 데모의 가짜 검색 문서를 실제 비교 자료처럼 평가하지 않는다.
             result = {"status": "unavailable", "summary": None, "reason": "demo_mode"}
         else:
+            # 완료 시점 원문과 일치하는 지표를 재사용한다. 오래된 경우에만 기존 계산 함수를 호출한다.
+            metrics = snapshot.metrics
+            if metrics is None or metrics.text_hash != snapshot.article.text_hash():
+                metrics = compute_metrics(snapshot, complete_json,
+                    length_target(storage.latest_profile(user["id"], ready_only=True)))
             result = final_analysis_service.analyze(snapshot.article, snapshot.article_type, complete_json,
                 final_analysis_service.real_search, final_analysis_service.real_encode, settings,
-                snapshot.source_doc_id, snapshot.source_url)
+                snapshot.source_doc_id, snapshot.source_url, metrics=metrics)
         with session_lock(snapshot.session_id):
             latest = _load(user, snapshot.session_id)
             if _analysis_key(latest, settings) == key:
@@ -650,7 +656,7 @@ def get_final_analysis(session_id: str, user: dict = Depends(current_user)):
         key = _analysis_key(s, _analysis_settings())
         return final_analysis_service.public_result(s.final_analysis, key)
     except Exception:
-        return {"status": "unavailable", "summary": None}
+        return final_analysis_service.public_result({"status": "unavailable", "key": None}, None)
 
 
 @app.post("/api/sessions/{session_id}/analysis")
@@ -661,7 +667,7 @@ def start_final_analysis(session_id: str, user: dict = Depends(current_user)):
         settings = _analysis_settings()
         key = _analysis_key(s, settings)
     except Exception:
-        return {"status": "unavailable", "summary": None}
+        return final_analysis_service.public_result({"status": "unavailable", "key": None}, None)
     with _analysis_guard:
         with session_lock(session_id):
             s = _load(user, session_id)
@@ -670,13 +676,13 @@ def start_final_analysis(session_id: str, user: dict = Depends(current_user)):
             if cached['status'] in ('ready', 'unavailable'):
                 return cached
             if session_id in _analysis_jobs:
-                return {"status": "running", "summary": None}
+                return final_analysis_service.public_result({"status": "running", "key": None}, None)
             if len(_analysis_jobs) >= 8:
-                return {"status": "unavailable", "summary": None}
+                return final_analysis_service.public_result({"status": "unavailable", "key": None}, None)
             if s.needs_final():
-                return {"status": "not_analyzed", "summary": None}
+                return final_analysis_service.public_result({"status": "not_analyzed", "key": None}, None)
             s.final_analysis = {"status": "running", "key": key, "summary": None}
             _save(user, s)
             _analysis_jobs.add(session_id)
         _analysis_pool.submit(_run_final_analysis, user, s, settings, key)
-    return {"status": "running", "summary": None}
+    return final_analysis_service.public_result({"status": "running", "key": None}, None)
