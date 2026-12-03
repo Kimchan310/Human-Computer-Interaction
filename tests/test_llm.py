@@ -24,6 +24,8 @@ class FakeClient:
     def create(self, **kwargs):
         self.calls.append(kwargs)
         content = self.replies.pop(0)
+        if isinstance(content, Exception):
+            raise content
         finish = "stop"
         if content is TRUNCATED:                       # 추론만 하다 최대 길이에서 잘린 응답
             content, finish = "", "length"
@@ -133,3 +135,35 @@ def test_max_tokens_per_step(monkeypatch):
     monkeypatch.setenv("LLM_MAX_TOKENS_STYLE_PROFILE", "24000")
     assert llm.max_tokens("style_profile") == 24000
     assert llm.max_tokens("draft") == llm.MAX_TOKENS
+
+
+class BadRequestError(Exception):
+    """openai.BadRequestError 대신 (이름으로 구분한다)"""
+
+
+def test_aspects_turn_reasoning_off(fake):
+    client = fake([json.dumps({"question": "Q", "n": 1})] * 2)
+    llm.complete_json("step3_aspects", "sys", "user", SCHEMA)
+    assert client.calls[0]["extra_body"] == {"reasoning": {"enabled": False}}
+    llm.complete_json("step1_query", "sys", "user", SCHEMA)
+    assert "extra_body" not in client.calls[1]
+
+
+def test_reasoning_override(monkeypatch):
+    monkeypatch.setenv("LLM_REASONING_STEP3_ASPECTS", "on")
+    monkeypatch.setenv("LLM_REASONING_METRICS", "off")
+    assert llm.reasoning_off("step3_aspects") is False
+    assert llm.reasoning_off("metrics") is True
+
+
+def test_reasoning_param_dropped_when_api_rejects_it(fake):
+    client = fake([BadRequestError("UnsupportedParamsError: does not support parameters: ['reasoning']"),
+                   json.dumps({"question": "Q", "n": 1})])
+    assert llm.complete_json("step3_aspects", "sys", "user", SCHEMA) == {"question": "Q", "n": 1}
+    assert "extra_body" in client.calls[0] and "extra_body" not in client.calls[1]
+
+
+def test_other_bad_request_is_not_retried(fake):
+    fake([BadRequestError("invalid model")])
+    with pytest.raises(BadRequestError):
+        llm.complete_json("step3_aspects", "sys", "user", SCHEMA)
