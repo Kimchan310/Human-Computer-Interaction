@@ -47,6 +47,7 @@ def cache_count():
 def sample_default():
     features, examples = extract_profile(demo.sample_posts(), demo.fake_complete_json)
     return {'id': 'test-only', 'name': '테스트 전용', 'description': '테스트 fixture',
+            'sample_sentences': ['테스트 예시 문장이에요.'],
             'profile': {'features': features, 'examples': examples}}
 
 
@@ -105,6 +106,7 @@ def test_empty_and_guest_default_are_session_only(monkeypatch):
     monkeypatch.setattr(default_profiles, 'DEFAULT_PROFILES', [item])
     public = client.get('/api/entry/defaults').json()['profiles'][0]
     assert 'profile' not in public and public['name'] == item['name']
+    assert public['sample_sentences'] == item['sample_sentences']
     for headers in (h1, h2):
         r = client.post('/api/entry/default', json={'profile_id': item['id']}, headers=headers)
         assert r.status_code == 200 and r.json()['entry']['source'] == 'default'
