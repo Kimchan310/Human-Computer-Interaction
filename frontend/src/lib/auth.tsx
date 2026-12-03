@@ -1,107 +1,60 @@
-/**
- * 로그인 상태. 게스트(로그인 없이 체험하기)는 누를 때마다 새 일회용 계정이고, 토큰은 sessionStorage에 둔다.
- * 그래서 창(탭)을 닫거나 로그아웃하면 그 체험은 끝나고 다시 볼 수 없다.
- * 이메일로 로그인한 계정은 localStorage에 둔다.
- */
+/** 작업 공간의 비밀 토큰은 현재 탭에만 보관한다. 블로그 ID는 인증 정보가 아니다. */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { t } from '../i18n';
 import * as authApi from '../api/auth';
-import { setToken, setUnauthorizedHandler } from '../api/client';
+import { ApiError, setToken, setUnauthorizedHandler } from '../api/client';
 import type { AuthResponse, User } from '../api/types';
-import { readJSON, removeKey, writeJSON } from '../lib/storage';
-
-type Saved = { token: string; guest: boolean };
+import type { EntryState } from '../features/entry/service';
+import { readJSON, removeKey, writeJSON } from './storage';
 
 type AuthValue = {
-  user: User | null;
-  guest: boolean;
-  ready: boolean;
-  startGuest: () => Promise<void>;
-  login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string, blogId: string) => Promise<void>;
+  user: User | null; guest: boolean; ready: boolean; entry: EntryState | null;
+  accept: (result: AuthResponse & { entry: EntryState }) => void;
+  updateEntry: (entry: EntryState) => void;
   logout: () => Promise<void>;
-  /** 블로그를 바꾼 뒤 서버가 돌려준 사용자 정보로 바꾼다 */
-  updateUser: (user: User) => void;
-  /** 탈퇴한 뒤: 서버에 로그아웃을 보내지 않고 이 브라우저의 로그인만 지운다 */
-  forget: () => void;
+  restoreError: string; restore: () => Promise<void>;
 };
-
 const AuthContext = createContext<AuthValue | null>(null);
-
-function loadSaved(): Saved | null {
-  return readJSON<Saved | null>('auth', null, 'session') ?? readJSON<Saved | null>('auth', null, 'local');
-}
-
-function save(saved: Saved | null) {
-  removeKey('auth', 'session');
-  removeKey('auth', 'local');
-  if (saved) writeJSON('auth', saved, saved.guest ? 'session' : 'local');
-}
+const KEY = 'entry-session';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [guest, setGuest] = useState(false);
+  const [entry, setEntry] = useState<EntryState | null>(null);
+  const updateEntry = useCallback((next: EntryState) => setEntry(previous => previous ? next : previous), []);
   const [ready, setReady] = useState(false);
-
+  const [restoreError, setRestoreError] = useState('');
   const clear = useCallback(() => {
-    save(null);
-    setToken(null);
-    setUser(null);
-    setGuest(false);
+    removeKey(KEY, 'session'); setToken(null); setUser(null); setEntry(null); setRestoreError('');
   }, []);
-
-  useEffect(() => {
-    setUnauthorizedHandler(clear);
-    const saved = loadSaved();
-    if (!saved) {
-      setReady(true);
-      return;
-    }
+  const restore = useCallback(async () => {
+    setRestoreError(''); setReady(false);
+    const saved = readJSON<{ token: string } | null>(KEY, null, 'session');
+    if (!saved) { setReady(true); return; }
     setToken(saved.token);
-    authApi
-      .me()
-      .then((r) => {
-        setUser(r.user);
-        setGuest(saved.guest);
-      })
-      .catch(clear)
-      .finally(() => setReady(true));
-    return () => setUnauthorizedHandler(null);
+    try { const r = await authApi.me(); setUser(r.user); setEntry(r.entry); }
+    catch (e) {
+      if (e instanceof ApiError && e.status === 401) clear();
+      else setRestoreError(t('작업 세션을 불러오지 못했어요. 연결을 확인하고 다시 시도해 주세요.'));
+    } finally { setReady(true); }
   }, [clear]);
-
-  const enter = useCallback((r: AuthResponse, isGuest: boolean) => {
-    save({ token: r.token, guest: isGuest });
-    setToken(r.token);
-    setUser(r.user);
-    setGuest(isGuest);
+  useEffect(() => {
+    removeKey('auth', 'local'); removeKey('auth', 'session');
+    setUnauthorizedHandler(clear);
+    void restore();
+    return () => setUnauthorizedHandler(null);
+  }, [clear, restore]);
+  const accept = useCallback((r: AuthResponse & { entry: EntryState }) => {
+    writeJSON(KEY, { token: r.token }, 'session');
+    setToken(r.token); setUser(r.user); setEntry(r.entry);
   }, []);
-
-  const value = useMemo<AuthValue>(
-    () => ({
-      user,
-      guest,
-      ready,
-      startGuest: async () => enter(await authApi.guest(), true),
-      login: async (email, password) => enter(await authApi.login(email.trim().toLowerCase(), password), false),
-      signup: async (email, password, blogId) => enter(await authApi.signup(email.trim().toLowerCase(), password, blogId), false),
-      logout: async () => {
-        try {
-          await authApi.logout();
-        } catch {
-          /* 이미 만료됐어도 로그아웃은 된다 */
-        }
-        clear();
-      },
-      updateUser: setUser,
-      forget: clear,
-    }),
-    [user, guest, ready, enter, clear],
-  );
-
+  const value = useMemo<AuthValue>(() => ({
+    user, entry, ready, restoreError, restore, guest: entry?.source === 'default', accept, updateEntry,
+    logout: async () => { try { await authApi.logout(); } finally { clear(); } },
+  }), [user, entry, ready, restoreError, restore, accept, clear]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
-
 export function useAuth(): AuthValue {
-  const v = useContext(AuthContext);
-  if (!v) throw new Error('useAuth는 AuthProvider 안에서만 쓸 수 있어요');
-  return v;
+  const value = useContext(AuthContext);
+  if (!value) throw new Error('useAuth는 AuthProvider 안에서만 쓸 수 있어요');
+  return value;
 }

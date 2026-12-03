@@ -1,3 +1,4 @@
+from tests.entry_helpers import enter
 """사진 1단계: 사진 블록 보존, 사용자 편집, 업로드 API"""
 
 import io
@@ -90,8 +91,7 @@ def auth(token):
 
 def _session():
     import uuid
-    token = client.post("/api/auth/signup", json={"email": f"photo{uuid.uuid4().hex[:6]}@b.co", "password": "password1",
-                                                  "blog_name": "b", "blog_url": "https://blog.naver.com/p"}).json()["token"]
+    token = enter(client).json()["token"]
     sid = client.post("/api/sessions", json={}, headers=auth(token)).json()["state"]["session_id"]
     return token, sid
 
@@ -124,8 +124,7 @@ def test_other_users_cannot_see_photos():
     token, sid = _session()
     pid = client.post(f"/api/sessions/{sid}/photos", files=[("files", ("a.jpg", jpeg(), "image/jpeg"))],
                       headers=auth(token)).json()["added"][0]["id"]
-    other = client.post("/api/auth/signup", json={"email": "other@b.co", "password": "password1", "blog_name": "o",
-                                                  "blog_url": "https://blog.naver.com/o"}).json()["token"]
+    other = enter(client).json()["token"]
     assert client.get(f"/api/photos/{pid}/full", headers=auth(other)).status_code == 404
     assert client.get(f"/api/sessions/{sid}/photos", headers=auth(other)).status_code == 404
     assert client.put(f"/api/photos/{pid}", json={"status": "excluded"}, headers=auth(other)).status_code == 404

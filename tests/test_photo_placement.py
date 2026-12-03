@@ -1,3 +1,4 @@
+from tests.entry_helpers import enter
 """사진 4단계: 자동 배치 (빈칸, 코드 규칙, 검사, 넣기, 새 문단에만 추가 배치, API)"""
 
 import uuid
@@ -122,8 +123,7 @@ def test_plan_uses_claude_output_through_validate():
 
 # ---------------------------------------------------------------- API (데모: 코드 규칙)
 def test_place_endpoint_puts_photo_after_matching_paragraph():
-    token = client.post("/api/auth/signup", json={"email": f"pl{uuid.uuid4().hex[:6]}@b.co", "password": "password1",
-                                                  "blog_name": "b", "blog_url": "https://blog.naver.com/p"}).json()["token"]
+    token = enter(client).json()["token"]
     h = {"Authorization": f"Bearer {token}"}
     user_id = client.get("/api/me", headers=h).json()["user"]["id"]
     sid = client.post("/api/sessions", json={}, headers=h).json()["state"]["session_id"]

@@ -1,17 +1,12 @@
-/**
- * 프로필 (SPEC 9-1, 시안 없음): 맛보가 내 말투를 어떻게 이해하고 있는지.
- * 말투 분석 보기·다시 분석·직접 고치기, 블로그 바꾸기, 비밀번호 바꾸기·탈퇴(맨 아래 계정 박스)는 실제 API. 나만의 이야기 순서는 API가 없어서 꺼 둔다.
- */
+/** 현재 작업 세션의 문체 조회·편집. 공유 캐시 및 기본 프로필 원본은 수정하지 않는다. */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { changeBlog } from '../../api/auth';
 import { listMemos } from '../../api/memos';
-import { editTone, getProfile, refreshProfile, splitFeatures, type LayoutFeatures, type VoiceFeatures } from '../../api/profile';
+import { editTone, getProfile, splitFeatures, type LayoutFeatures, type VoiceFeatures } from '../../api/profile';
 import type { Profile } from '../../api/types';
 import { Feature, FeatureBlock } from '../../components/Feature';
 import { useAuth } from '../../lib/auth';
 import { shortDate } from '../../lib/date';
 import { usePosts } from '../../lib/posts';
-import { blogIdFrom } from '../auth/SignupPage';
 import { AccountSection } from './AccountSection';
 import styles from './Profile.module.css';
 import { t } from '../../i18n';
@@ -41,14 +36,12 @@ const GROUPS: [Group, string, [string, string, 'text' | 'list'][]][] = [
 ];
 
 export function ProfilePage() {
-  const { user, guest, updateUser } = useAuth();
+  const { user, entry } = useAuth();
   const { posts } = usePosts(String(user?.id ?? ''));
   const [memoCount, setMemoCount] = useState<number | null>(null);
   const [profile, setProfile] = useState<Profile>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [blogInput, setBlogInput] = useState<string | null>(null); // null = 블로그 바꾸기 닫힘
-  const [blogError, setBlogError] = useState<string | null>(null);
   const [toneDraft, setToneDraft] = useState<Record<string, string> | null>(null); // null = 보기 모드
   const [busy, setBusy] = useState(false);
 
@@ -75,34 +68,6 @@ export function ProfilePage() {
     const t = window.setInterval(() => void load(), 3000);
     return () => window.clearInterval(t);
   }, [profile?.status, load]);
-
-  const reanalyze = async () => {
-    setError(null);
-    try {
-      setProfile((await refreshProfile()).profile);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t('다시 분석하지 못했어요.'));
-    }
-  };
-
-  const saveBlog = async (e: FormEvent) => {
-    e.preventDefault();
-    const id = blogIdFrom(blogInput ?? '');
-    if (!id) return setBlogError(t('블로그 ID를 넣어 주세요.'));
-    setBusy(true);
-    setBlogError(null);
-    try {
-      const r = await changeBlog(id);
-      updateUser(r.user);
-      setProfile(r.profile);
-      setBlogInput(null);
-      setToneDraft(null);
-    } catch (err) {
-      setBlogError(err instanceof Error ? err.message : t('블로그를 바꾸지 못했어요.'));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   /** 편집 칸 키는 'voice.tone'처럼 갈래.항목 */
   const startToneEdit = () => {
@@ -170,48 +135,12 @@ export function ProfilePage() {
       <div className={styles.wrap}>
         <section className={styles.box}>
           <div className={styles.me}>
-            <span className={styles.avatar}>{(guest ? t('게') : user.email[0] ?? '?').toUpperCase()}</span>
+            <span className={styles.avatar}>{(user.blog_name[0] ?? '?').toUpperCase()}</span>
             <div className={styles.meText}>
-              <b>{guest ? t('게스트') : user.email}</b>
+              <b>{user.blog_name}</b>
               <span className={styles.blogRow}>
-                {guest ? t('연결된 블로그가 없어요') : `blog.naver.com/${blogId}`}
-                {!guest && blogInput === null && (
-                  <Feature name="blogChange">
-                    <button
-                      type="button"
-                      className={styles.small}
-                      disabled={profile?.status === 'building'}
-                      title={profile?.status === 'building' ? t('말투 분석이 끝난 뒤에 바꿀 수 있어요') : undefined}
-                      onClick={() => {
-                        setBlogError(null);
-                        setBlogInput('');
-                      }}
-                    >
-                      {t('블로그 바꾸기')}
-                    </button>
-                  </Feature>
-                )}
+                {user.blog_url ? `blog.naver.com/${blogId}` : t('기본 문체로 작성해요')}
               </span>
-              {blogInput !== null && (
-                <form className={styles.inlineForm} onSubmit={saveBlog}>
-                  <input
-                    className={styles.input}
-                    value={blogInput}
-                    onChange={(e) => setBlogInput(e.target.value)}
-                    placeholder={t('새 네이버 블로그 ID')}
-                    aria-label={t('새 네이버 블로그 ID')}
-                    autoFocus
-                  />
-                  <button type="submit" className={styles.smallDark} disabled={busy}>
-                    {t('바꾸기')}
-                  </button>
-                  <button type="button" className={styles.small} onClick={() => setBlogInput(null)}>
-                    {t('취소')}
-                  </button>
-                  <span className={styles.hint}>{t('바꾸면 새 블로그 글로 말투를 다시 분석해요.')}</span>
-                  {blogError && <span className={styles.error}>{blogError}</span>}
-                </form>
-              )}
             </div>
             <div className={styles.counts}>
               <Count label={t('완성한 글')} n={done} />
@@ -226,15 +155,13 @@ export function ProfilePage() {
             <h1>{t('맛보가 파악한 내 말투')}</h1>
             {profile?.status === 'ready' && (
               <span>
-                {t('블로그 공개 글 {n}개를 읽었어요', { n: profile.post_count })} · {t('{date} 분석', { date: shortDate(profile.created_at) })}
+                {entry?.source === 'default' ? t('선택한 기본 문체') : t('블로그 공개 글 {n}개를 읽었어요', { n: profile.post_count })} · {shortDate(profile.created_at)}
               </span>
             )}
           </div>
 
           {!loaded ? (
             <p className={styles.muted}>{t('불러오는 중…')}</p>
-          ) : guest ? (
-            <p className={styles.muted}>{t('게스트는 연결된 블로그가 없어서 기본 말투로 써요. 회원가입하면 내 블로그 글로 말투를 분석해요.')}</p>
           ) : profile?.status === 'building' ? (
             <div className={styles.progress} role="status">
               <span className={styles.spinner} aria-hidden="true" />
@@ -317,16 +244,14 @@ export function ProfilePage() {
               </>
             ) : (
               <>
-                <button type="button" className={styles.dark} onClick={reanalyze} disabled={guest || profile?.status === 'building'}>
-                  {t('다시 분석하기')}
-                </button>
+
                 <Feature name="toneEdit">
                   <button
                     type="button"
                     className={styles.outline}
                     onClick={startToneEdit}
-                    disabled={guest || profile?.status !== 'ready' || !profile.features}
-                    title={guest ? t('게스트는 분석한 말투가 없어요') : undefined}
+                    disabled={profile?.status !== 'ready' || !profile.features}
+                    title={t('변경 내용은 현재 세션에만 적용됩니다')}
                   >
                     {t('말투 직접 고치기')}
                   </button>
@@ -341,7 +266,7 @@ export function ProfilePage() {
           <FeatureBlock name="myStory" />
         </section>
 
-        {!guest && <AccountSection />}
+        <AccountSection />
       </div>
     </main>
   );

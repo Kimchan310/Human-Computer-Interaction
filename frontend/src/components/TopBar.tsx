@@ -57,11 +57,11 @@ export function TopBar() {
           type="button"
           className={styles.logout}
           onClick={async () => {
-            await logout();
+            await logout().catch(() => {});
             navigate('/login', { replace: true });
           }}
         >
-          {t('로그아웃')}
+          {t('세션 종료')}
         </button>
       </div>
     </header>

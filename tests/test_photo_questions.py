@@ -1,3 +1,4 @@
+from tests.entry_helpers import enter
 """사진 5단계: Vision 확인(가짜 Claude), 남은 사진 질문 고르기, 답 → 문단+사진 넣기, API"""
 
 import uuid
@@ -97,8 +98,7 @@ def test_insert_with_photo_goes_before_closing_paragraph_when_no_earlier_photo()
 
 # ---------------------------------------------------------------- API (데모 LLM)
 def test_photo_question_flow():
-    token = client.post("/api/auth/signup", json={"email": f"pq{uuid.uuid4().hex[:6]}@b.co", "password": "password1",
-                                                  "blog_name": "b", "blog_url": "https://blog.naver.com/p"}).json()["token"]
+    token = enter(client).json()["token"]
     h = {"Authorization": f"Bearer {token}"}
     uid = client.get("/api/me", headers=h).json()["user"]["id"]
     sid = client.post("/api/sessions", json={}, headers=h).json()["state"]["session_id"]

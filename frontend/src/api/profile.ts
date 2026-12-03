@@ -3,9 +3,6 @@ import type { Profile } from './types';
 
 export const getProfile = () => request<{ profile: Profile }>('/api/profile');
 
-/** 블로그 최신 글로 말투를 다시 분석한다. 서버가 뒤에서 처리하고 status가 building → ready/failed로 바뀐다. */
-export const refreshProfile = () => request<{ profile: Profile }>('/api/profile/refresh', { method: 'POST', llm: true });
-
 /** 말투 (server/style_profile.py VOICE_FIELDS) */
 export type VoiceFeatures = {
   tone?: string;
