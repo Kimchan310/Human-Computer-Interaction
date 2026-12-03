@@ -16,6 +16,7 @@ LLM 호출 래퍼: 시스템 프롬프트 + 입력 → JSON(dict)
   LLM_ROUTE_<STEP>=writer|fast                      호출별 등급 바꾸기 (예: LLM_ROUTE_STEP5_FOLLOWUP=fast)
   LLM_MAX_TOKENS=16000 / LLM_MAX_TOKENS_<STEP>=...  응답 최대 길이 (전체 / 호출별)
   LLM_STRICT_<STEP>=1|0                             호출별 strict 모드 (문체 프로필은 기본 0)
+  LLM_REASONING_<STEP>=on|off                       호출별 추론(생각) 켜기/끄기 (측면 추출은 기본 off)
   응답이 최대 길이에서 잘리면 한 번 더 요청한다.
 
 형식 검사에 실패하면 오류 내용을 알려 주고 한 번 더 요청한다.
@@ -50,6 +51,21 @@ def strict_schema(step: str, tier: "Tier") -> bool:
     if value:
         return value == "1"
     return STEP_STRICT_SCHEMA.get(step, tier.strict_schema)
+
+
+# 호출별로 추론(생각)을 끄는 곳. 게이트웨이(LiteLLM → OpenRouter)에는 reasoning={"enabled": false}로 보낸다
+# (reasoning_effort·thinking은 400으로 거절되고, reasoning.effort=low는 긴 입력에서 무시됨).
+# 측면 추출: 참고 글 10편(약 1만 5천 토큰)을 넣으면 추론만 1만 2천 토큰을 써서 43~136초 걸렸다
+# → 첫 답 처리 전체가 프런트 시간 제한(150초)을 넘겼다. 추론을 끄면 약 7초, 결과 형식·측면 수도 비슷했다.
+STEP_REASONING_OFF = {"step3_aspects"}
+
+
+def reasoning_off(step: str) -> bool:
+    """LLM_REASONING_<STEP>=on|off > STEP_REASONING_OFF 순."""
+    value = os.getenv(f"LLM_REASONING_{step.upper()}", "").strip().lower()
+    if value:
+        return value == "off"
+    return step in STEP_REASONING_OFF
 
 # 호출별 기본 등급
 ROUTES = {
@@ -190,7 +206,16 @@ def _request(tier: Tier, step: str, messages: list, schema: dict, strict: bool) 
         if temperature is not None:
             kwargs["temperature"] = float(temperature)
         client = client.with_options(timeout=45.0, max_retries=0)
-    resp = client.chat.completions.create(**kwargs)
+    if reasoning_off(step):
+        kwargs["extra_body"] = {"reasoning": {"enabled": False}}
+    try:
+        resp = client.chat.completions.create(**kwargs)
+    except Exception as e:
+        # 게이트웨이가 아닌 API(OpenAI·DeepSeek 직접)는 reasoning 파라미터를 모를 수 있다 → 빼고 다시
+        if "extra_body" not in kwargs or "reasoning" not in str(e) or type(e).__name__ != "BadRequestError":
+            raise
+        del kwargs["extra_body"]
+        resp = client.chat.completions.create(**kwargs)
     choice = resp.choices[0]
     if getattr(choice.message, "refusal", None):
         raise LLMError(f"{step}: 모델이 응답을 거절했습니다 ({choice.message.refusal})")
