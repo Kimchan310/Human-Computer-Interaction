@@ -83,6 +83,11 @@ ROUTES = {
     "draft_final": "writer",
     "edit_request": "writer",
     "style_profile": "writer",
+
+    # 사진 기능 (ANTHROPIC_API_KEY가 없을 때 claude.py가 이 경로로 부른다). 두 모델 모두 이미지 입력을 받는다.
+    "photo_caption": "fast",     # 사진 설명 (사진 몇 장씩, 이미지 입력)
+    "photo_place": "writer",     # 문단 사이 자리 고르기 (텍스트만)
+    "photo_verify": "fast",      # 넣은 자리를 사진으로 다시 확인 (이미지 입력)
 }
 
 
@@ -235,8 +240,9 @@ def _parse(text: str):
     return json.loads(text)
 
 
-def complete_json(step: str, system: str, user: str, schema: dict) -> dict:
-    """step은 호출 이름 (예: "step1_query"). 이름에 따라 writer/fast 모델을 고른다."""
+def complete_json(step: str, system: str, user, schema: dict) -> dict:
+    """step은 호출 이름 (예: "step1_query"). 이름에 따라 writer/fast 모델을 고른다.
+    user: 문자열, 또는 Chat Completions content 목록 ({"type": "text"} / {"type": "image_url"})."""
     tier = tier_config(route(step))
     strict = strict_schema(step, tier)
     if not strict:

@@ -32,7 +32,7 @@
     POST /api/sessions/{id}/photos/place  {all?}              사진 자동 배치 (글은 그대로, 문단 사이에만, Claude면 사진을 보고 한 번 더 확인)
     POST /api/sessions/{id}/photo-questions                   글 완성 뒤 남은 사진으로 경험 질문 (최대 3장)
     POST /api/sessions/{id}/photo-questions/{photo_id}  {answer | skip}  답 → 문단 + 사진 넣기
-         사진을 올리면 백그라운드로 정리: 비슷한 사진 묶기(후보 컷), 흐림·어두움, 사진 설명(Claude, ANTHROPIC_API_KEY)
+         사진을 올리면 백그라운드로 정리: 비슷한 사진 묶기(후보 컷), 흐림·어두움, 사진 설명(ANTHROPIC_API_KEY면 Claude, 없으면 VibeHub 게이트웨이)
 """
 
 from __future__ import annotations
@@ -543,7 +543,7 @@ def update_metrics(session_id: str, user: dict = Depends(current_user)):
 
 
 # ================================================================ 사진
-CAPTION_CALL = demo.fake_caption_call if DEMO_MODE else None   # None: ANTHROPIC_API_KEY가 있으면 실제 Claude
+CAPTION_CALL = demo.fake_caption_call if DEMO_MODE else None   # None: 사진 모델(Claude 또는 게이트웨이)이 있으면 실제 호출
 
 
 def _photos_view(user: dict, session_id: str) -> dict:
@@ -596,7 +596,7 @@ class PlaceRequest(BaseModel):
 @app.post("/api/sessions/{session_id}/photos/place")
 def place_photos(session_id: str, req: PlaceRequest = PlaceRequest(), user: dict = Depends(current_user)):
     """사진 자동 배치. 글은 바꾸지 않고 문단 사이에만 넣는다. 이미 있는 사진 블록은 옮기지 않는다.
-    Claude 키가 있으면 Claude(PHOTO_PLACE_MODEL)로, 없거나 실패하면 코드 규칙(메뉴명·종류 낱말)으로 고른다."""
+    사진 모델(Claude 또는 VibeHub 게이트웨이)이 있으면 모델로, 없거나 실패하면 코드 규칙(메뉴명·종류 낱말)으로 고른다."""
     snapshot = _load(user, session_id)
     photos = storage.list_photos(user["id"], session_id)
     rhythm = photo_placement.rhythm_from_profile(storage.latest_profile(user["id"], ready_only=True))
