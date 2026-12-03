@@ -1,27 +1,35 @@
-/* 디자인 토큰: SPEC 1장 색, 글꼴. 값은 design/screens/ HTML과 같다. */
+/* 디자인 토큰: design/blow/DESIGN.md 3장. 컴포넌트에는 색 값을 직접 적지 않고 이 변수만 쓴다. */
 :root {
-  --sage: #d6dec3;          /* 앱 바탕 */
-  --sage-point: #acbb98;    /* 로고 칸, 보조 테두리, 진행 막대 */
-  --charcoal: #2e322b;      /* 주요 버튼, 본문 글자 */
-  --white: #ffffff;
-  --green-light: #eef2e8;   /* 내 말풍선, 선택된 항목 */
-  --green-faint: #f4f7ee;   /* 결과 카드, 인용 박스 */
-  --question-bg: #f8faf5;   /* 질문 카드, 인용 박스 */
-  --text-sub: #5e6459;
-  --text-sub2: #6b7066;
-  --text-muted: #8a9183;
-  --label: #4f5c45;         /* "맛보" 이름, 상태 문구 */
-  --dot: #7c8a6b;
-  --line: #c9d3b4;
-  --line2: #dde3d4;
-  --line3: #e3e8dc;
-  --input-line: #d3dbc9;
-  --mine: #e3ebd3;          /* 나만의 이야기 형광펜 */
-  --title-placeholder: #b5bda9;
-  --error: #b3261e;
+  --bg: #ffffff;            /* 기본 바탕 */
+  --bg-soft: #f8f8f5;       /* 글쓰기 대화창 바탕 */
+  --ink: #18181b;           /* 본문 글자, 기본 버튼, 내 말풍선, 그래프 주 선 */
+  --ink-2: #3f3f46;         /* 보조 글자 */
+  --muted: #6b7684;         /* 날짜, 상태 문구 */
+  --line: #eef1f4;          /* 구분선, 박스 테두리 */
+  --line-strong: #18181b;   /* 목록 맨 위 굵은 선 */
+  --line-input: #e2e2dc;    /* 알약 입력창 테두리 */
+  --fill: #f1f1ec;          /* 세그먼트 탭 바탕, 보조 버튼 */
+  --hover: #f7f8f6;         /* 목록 행 마우스 올림 */
+  --disabled: #e7e7e1;      /* 꺼진 버튼 바탕 */
+  --disabled-ink: #71717a;  /* 꺼진 버튼 글자 */
+  --green: #2f7a44;         /* "나" 데이터, 반영 완료 점, 강조 링크 */
+  --green-ink: #34502f;     /* 연두 바탕 위 글자 */
+  --green-soft: #e3ebd3;    /* 형광펜, 내 말풍선, 새 항목 깜빡임 */
+  --green-faint: #f3f7f1;   /* 질문 이유, 인용 박스 */
+  --green-focus: #7ccb86;   /* 입력창 포커스, 선택 문단 테두리 */
+  --sage: #c7d8c2;          /* 홈 번짐, 마지막 질문 카드 테두리 */
+  --note: #fbf7e7;          /* 메모지 기본 (연한 크림) */
+  --note-alt: #f6f7ee;      /* 메모지 번갈아 · 글로 쓴 메모 (초록빛 흰색) */
+  --tape: #d6dec3;
+  --panel: #eff1e7;         /* 내 글 큰 판 (연한 세이지 회색) */          /* 메모지 테이프 (연한 세이지) */
+  --sage-2: #9db89a;        /* 인용 선, 저장 점 */
+  --danger: #b3261e;
 
-  --font-ui: 'Noto Sans KR', system-ui, sans-serif;
-  --font-blog: 'Nanum Gothic', 'Noto Sans KR', sans-serif;
+  --shadow-input: 0 10px 30px rgba(24, 24, 27, 0.06);
+  --shadow-tab: 0 1px 2px rgba(24, 24, 27, 0.12);
+  --ring: 0 0 0 4px rgba(124, 203, 134, 0.22);
+
+  --font: 'Noto Sans KR', system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -29,18 +37,26 @@
 html, body, #root { margin: 0; height: 100%; }
 
 body {
-  min-width: 1280px;
-  background: var(--sage);
-  color: var(--charcoal);
-  font-family: var(--font-ui);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  letter-spacing: -0.015em;
   -webkit-font-smoothing: antialiased;
 }
 
-a { color: var(--charcoal); text-decoration: none; }
-button, input, textarea { font-family: inherit; color: inherit; }
+a { color: inherit; text-decoration: none; }
+button, input, textarea, select { font-family: inherit; color: inherit; letter-spacing: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
 
-:focus-visible { outline: 2px solid var(--charcoal); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* 화면에서 숨기고 화면 읽기 프로그램에만 */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
+@keyframes fresh { from { background: var(--green-soft); } to { background: transparent; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

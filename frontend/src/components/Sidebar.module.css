@@ -1,0 +1,53 @@
+/* 값은 design/blow/Sidebar.dc.html 그대로 */
+.nav {
+  flex: 0 0 72px; width: 72px; height: 100%; padding: 18px 12px; display: flex; flex-direction: column; gap: 6px;
+  background: var(--bg); border-right: 1px solid var(--line); overflow: hidden; white-space: nowrap;
+  transition: flex-basis 0.35s cubic-bezier(0.2, 0.7, 0.2, 1), width 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+  letter-spacing: -0.02em; z-index: 20;
+}
+.navOpen { composes: nav; flex-basis: 240px; width: 240px; }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 48px; margin-bottom: 12px; }
+.logo { padding-left: 10px; font-size: 22px; font-weight: 700; letter-spacing: -0.04em; }
+.toggle {
+  flex: 0 0 48px; width: 48px; height: 48px; border: 0; border-radius: 14px; background: var(--fill); color: var(--ink-2);
+  display: flex; align-items: center; justify-content: center;
+}
+
+.items { display: flex; flex-direction: column; gap: 6px; }
+.item {
+  display: flex; align-items: center; gap: 14px; height: 48px; padding: 0 13px; border-radius: 14px;
+  color: var(--ink-2); font-size: 15px; font-weight: 600; transition: background 0.15s;
+}
+.item svg { flex: 0 0 22px; }
+.item:hover { background: var(--fill); }
+.itemOn { composes: item; background: var(--ink); color: var(--bg); }
+.itemOn:hover { background: var(--ink); }
+.nav:not(.navOpen) .label { display: none; }
+
+.drafts { margin-top: 18px; padding: 14px 6px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.draft {
+  display: block; padding: 9px 8px; border-radius: 10px; color: var(--ink-2); font-size: 14px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.draft:hover { background: var(--hover); }
+
+.bottom { margin-top: auto; padding: 12px 6px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.lang, .logout {
+  border: 0; background: none; padding: 9px 8px; border-radius: 10px; text-align: left; font-size: 13px; color: var(--muted);
+  display: flex; gap: 6px;
+}
+.lang:hover, .logout:hover { background: var(--hover); color: var(--ink); }
+.langOn { color: var(--ink); font-weight: 700; }
+
+/* 좁은 화면: 하단 탭바 */
+@media (max-width: 760px) {
+  .nav, .navOpen {
+    position: fixed; left: 0; right: 0; bottom: 0; width: auto; height: 64px; flex-direction: row; padding: 8px 16px;
+    border-right: 0; border-top: 1px solid var(--line); transition: none;
+  }
+  .top, .drafts, .bottom { display: none; }
+  .items { flex: 1; flex-direction: row; justify-content: space-around; }
+  .item, .itemOn { padding: 0 13px; }
+  .label { display: none; }
+}

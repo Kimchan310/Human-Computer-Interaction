@@ -59,7 +59,7 @@ const base = process.env.ENTRY_TEST_URL || 'http://127.0.0.1:5188';
     assert.equal(await s.page.getByRole('button', { name: '선택 완료' }).isDisabled(), true);
     assert.equal(s.starts(), 1); checks++;
     s.setProfiles([{ id: 'fixture', name: '테스트용 카드', description: '실제 서비스 데이터가 아닌 테스트 fixture' }]);
-    await s.page.getByRole('button', { name: '목록 새로고침' }).click();
+    await s.page.reload(); // [목록 새로고침] 버튼은 뺐다: 화면에 다시 들어오면 목록을 새로 받는다
     await s.page.getByRole('button', { name: /테스트용 카드/ }).click();
     assert.equal(await s.page.getByRole('button', { name: /테스트용 카드/ }).getAttribute('aria-pressed'), 'true');
     await s.page.getByRole('button', { name: '선택 완료' }).click();

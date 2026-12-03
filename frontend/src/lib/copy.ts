@@ -1,6 +1,6 @@
 /**
  * 네이버 블로그용으로 복사 (SPEC 5-6): 제목과 본문을 네이버 에디터에 붙여 넣을 수 있는 HTML로 클립보드에 넣는다.
- * 형광펜 같은 맛보 표시는 넣지 않는다. 사진 포함 복사는 나중에.
+ * 형광펜 같은 Bloex 표시는 넣지 않는다. 사진 포함 복사는 나중에.
  */
 import type { BackendArticle } from '../api/types';
 import { buildExport } from './naverExport';

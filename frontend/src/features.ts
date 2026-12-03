@@ -11,15 +11,15 @@ export const FEATURES = {
   sampleTour: false,        // 내 글 - 예시 글 읽기 전용으로 보기
 
   // 글쓰기 - 대화
-  chatQuestionLoop: true,   // 맛보 질문 받기 (Step1–5)
+  chatQuestionLoop: true,   // Bloex 질문 받기 (Step1–5)
   applyAnswerToPost: true,  // 답을 글에 반영 (POST draft)
   questionHints: false,     // 질문 아래 힌트 단어 (백엔드가 힌트를 주지 않음)
   questionReason: true,     // [질문 이유]
   skipQuestion: true,       // [건너뛰기]
-  pauseQuestions: true,     // [질문 멈추기] / [질문 다시 받기]
+  pauseQuestions: true,     // [질문 다시 받기] (질문이 끝난 뒤에만. [질문 멈추기] 버튼은 뺐음)
   pauseRequests: false,     //   └ 멈춘 동안 부탁하기 (짧게, 담백하게...) (API 없음)
   postType: false,          // 글 종류 선택
-  extraTopics: true,        // + 다른 이야기도 담기 (aspect_map 주제 칩)
+  extraTopics: false,       // + 다른 이야기도 담기: 화면에서 뺐음 (스위치만 남김)
   progressStream: true,     // 진행 표시: SSE 대신 실제 두 요청(질문 → 글 반영) 순서로 2단계
   paragraphEdit: false,     // 문단 선택 후 더 짧게 / 담백하게 / 다시 쓰기
   paragraphLock: true,      // 문단 잠금 (PUT article의 locked)

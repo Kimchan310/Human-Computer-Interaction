@@ -5,7 +5,8 @@
 import { readJSON, writeJSON } from './storage';
 
 export type StartMode = 'free' | 'memo' | 'idle';
-export type StartMeta = { mode: StartMode; memoId?: string };
+/** first: 홈 입력창에 적은 첫 답 (글쓰기 화면이 열리면 한 번 보낸다) */
+export type StartMeta = { mode: StartMode; memoId?: string; first?: string };
 
 const list = (key: string) => readJSON<string[]>(key, []);
 const addTo = (key: string, id: string) => {

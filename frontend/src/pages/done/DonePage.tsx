@@ -1,19 +1,22 @@
 /**
- * 3-1 작성 완료 (/posts/:id, SPEC 5-6, 시안 write-3-1-done.html).
+ * 3-1 작성 완료 (/posts/:id, SPEC 5-6). 모양은 DESIGN.md 6장: 글쓰기 화면과 같은 좌우 구조.
  * 완성 글의 한 문장 분석을 저장/내보내기와 독립적으로 표시한다.
  */
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { continueSession, getSession, writeDraft } from '../../api/sessions';
 import { isImageBlock, type SessionState } from '../../api/types';
+import { Feature } from '../../components/Feature';
 import { isOn } from '../../features';
 import { usePhotoUrl } from '../../lib/photoUrl';
-import { FeatureBlock } from '../../components/Feature';
 import { FinalAnalysis } from '../../components/FinalAnalysis';
 import { useAuth } from '../../lib/auth';
+import { blogIdOf } from '../../lib/blog';
+import { copyForNaver } from '../../lib/copy';
 import { ExportPanel } from '../../components/export/ExportPanel';
 import { imageUrl, type PhotoPlacement } from '../../lib/naverExport';
 import { markDraft } from '../../lib/postMeta';
+import ui from '../../components/ui.module.css';
 import styles from './Done.module.css';
 import { t } from '../../i18n';
 
@@ -26,6 +29,7 @@ export function DonePage() {
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [photos, setPhotos] = useState<PhotoPlacement[]>([]);
+  const [copied, setCopied] = useState(false);
   useEffect(() => { setPhotos([]); }, [id]);
 
   useEffect(() => {
@@ -68,12 +72,17 @@ export function DonePage() {
   };
 
 
+  const copy = async () => {
+    if (!state || !(await copyForNaver(state.article))) return;
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
 
   if (error) {
     return (
       <main className={styles.center}>
         {error}
-        <Link to="/posts" className={styles.ghost}>
+        <Link to="/posts" className={ui.btnSoft}>
           {t('내 글로 가기')}
         </Link>
       </main>
@@ -86,57 +95,66 @@ export function DonePage() {
   return (
     <main className={styles.main}>
       <section aria-label={t('완성된 글')} className={styles.left}>
-        <div className={styles.paper}>
+        <div className={styles.column}>
           <h1 className={styles.title}>{a.title || t('제목 없는 글')}</h1>
-          <div className={styles.author}>
-            <span className={styles.authorDot} />
-            <span>
-              <b>{guest ? t('게스트') : user?.blog_name || t('내 블로그')}</b> · {t('완성')}
-            </span>
+          <div className={styles.byline}>
+            {guest ? t('게스트') : user ? `blog.naver.com/${blogIdOf(user.blog_url)}` : ''} · {t('완성')}
           </div>
-          <div className={styles.rule} />
           <div className={styles.blocks}>
             {/* 글 속 사진(올린 사진)은 글 자리 그대로, 내보내기 패널에서 넣은 사진(주소)은 그 문단 뒤에 */}
             {[{ id: '' }, ...a.blocks].map((block, i) => (
               <Fragment key={block.id || `b${i}`}>
-                {'text' in block && (isImageBlock(block)
-                  ? isOn('photoUpload') && (block.image_ids ?? []).map((pid) => <UploadedPhoto key={pid} id={pid} />)
-                  : block.text.trim() && <p>{block.text}</p>)}
-                {photos.filter((ph) => ph.after === block.id).map((ph, j) => (
-                  <figure key={`x${j}`} style={{ margin: 0 }}>
-                    <img src={imageUrl(ph.url)} alt={ph.caption} referrerPolicy="no-referrer" style={{ maxWidth: '100%' }} />
-                    {ph.caption && <figcaption>{ph.caption}</figcaption>}
-                  </figure>
-                ))}
+                {'text' in block &&
+                  (isImageBlock(block)
+                    ? isOn('photoUpload') && (block.image_ids ?? []).map((pid) => <UploadedPhoto key={pid} id={pid} />)
+                    : block.text.trim() && <p>{block.text}</p>)}
+                {photos
+                  .filter((ph) => ph.after === block.id)
+                  .map((ph, j) => (
+                    <figure key={`x${j}`} className={styles.figure}>
+                      <img src={imageUrl(ph.url)} alt={ph.caption} referrerPolicy="no-referrer" />
+                      {ph.caption && <figcaption>{ph.caption}</figcaption>}
+                    </figure>
+                  ))}
               </Fragment>
             ))}
-            {a.blocks.length === 0 && <p className={styles.muted}>{t('아직 글이 없어요. [더 쓰러 가기]로 이야기를 들려주세요.')}</p>}
+            {a.blocks.length === 0 && <p className={ui.muted}>{t('아직 글이 없어요. [더 쓰러 가기]로 이야기를 들려주세요.')}</p>}
           </div>
         </div>
       </section>
 
       <aside className={styles.side}>
-        <div className={styles.panel}>
-          <h2 className={styles.panelTitle}>{t('글이 완성됐어요')}</h2>
-          {working && <p className={styles.working}>{working}</p>}
+        <h2 className={styles.panelTitle}>{t('글이 완성됐어요')}</h2>
+        {working && (
+          <p className={styles.working}>
+            <span className={ui.spinner} aria-hidden="true" />
+            {working}
+          </p>
+        )}
 
-          {!working && !state.needs_final && <FinalAnalysis id={id} article={a} />}
+        {!working && !state.needs_final && (
+          <div className={styles.analysis}>
+            <FinalAnalysis id={id} article={a} />
+          </div>
+        )}
 
-          <div className={styles.photos}>
-            <span className={styles.panelLabel}>{t('사진')}</span>
-            <FeatureBlock name="photoOrganize" className={styles.off} />
+        <div className={styles.actions}>
+          <Feature name="copyForNaver">
+            <button type="button" className={`${ui.btnDark} ${ui.btnBig} ${styles.wide}`} onClick={copy} disabled={!!working || a.blocks.length === 0}>
+              {copied ? t('복사했어요') : t('네이버 블로그용으로 복사')}
+            </button>
+          </Feature>
+          <div className={styles.twoBtns}>
+            <button type="button" className={`${ui.btnSoft} ${ui.btnBig}`} onClick={writeMore} disabled={!!working}>
+              {t('더 쓰러 가기')}
+            </button>
+            <Link to="/" className={`${ui.btnSoft} ${ui.btnBig}`}>
+              {t('홈으로')}
+            </Link>
           </div>
         </div>
 
         <ExportPanel key={id} article={a} photos={photos} onPhotos={setPhotos} disabled={!!working} />
-        <div className={styles.twoBtns}>
-          <button type="button" className={styles.ghost} onClick={writeMore} disabled={!!working}>
-            {t('더 쓰러 가기')}
-          </button>
-          <Link to="/" className={styles.ghost}>
-            {t('홈으로')}
-          </Link>
-        </div>
       </aside>
     </main>
   );
@@ -146,9 +164,8 @@ export function DonePage() {
 function UploadedPhoto({ id }: { id: string }) {
   const url = usePhotoUrl(id, 'full');
   return (
-    <figure style={{ margin: 0 }}>
-      {url ? <img src={url} alt={t('올린 사진')} style={{ maxWidth: '100%', borderRadius: 8 }} />
-        : <div style={{ aspectRatio: '4 / 3', background: 'var(--line, #eee)', borderRadius: 8 }} aria-label={t('올린 사진')} />}
+    <figure className={styles.figure}>
+      {url ? <img src={url} alt={t('올린 사진')} /> : <div className={styles.photoLoading} aria-label={t('올린 사진')} />}
     </figure>
   );
 }

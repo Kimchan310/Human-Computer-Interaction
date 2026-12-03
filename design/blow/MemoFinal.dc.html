@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>blow 메모 최종 조합</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fff}
+.add{transition:box-shadow .25s,border-color .25s}.add:focus-within{border-color:#7CCB86;box-shadow:0 0 0 4px rgba(124,203,134,.22)}.add input:focus{outline:none}
+.row{transition:background .15s}.row:hover{background:#F7F8F6}
+.row .act{opacity:0;transition:opacity .15s}.row:hover .act,.row:focus-within .act{opacity:1}
+.seg{transition:background .15s,color .15s}
+@keyframes fresh{from{background:#E3EBD3}to{background:transparent}}.fresh{animation:fresh 1.6s ease-out}
+textarea:focus{outline:none}
+@media (prefers-reduced-motion:reduce){.fresh{animation:none}}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; align-items: stretch; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #18181B; background: #FFFFFF; letter-spacing: -0.015em">
+  <dc-import name="Sidebar" active="memo" hint-size="72px,100%"></dc-import>
+
+  <main style="flex: 1; min-width: 0; position: relative; overflow: hidden; padding: 64px 40px 80px; box-sizing: border-box">
+    <div aria-hidden="true" style="position: absolute; width: 520px; height: 380px; right: -80px; top: -160px; border-radius: 50%; background: #C7D8C2; filter: blur(110px); opacity: .6"></div>
+    <div style="position: relative; max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px">
+      <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px">
+        <h1 style="margin: 0; font-size: 32px; font-weight: 700; letter-spacing: -0.04em">메모</h1>
+        <span style="font-size: 14px; color: #6B7684">{{total}}개</span>
+      </div>
+
+      <form class="add" onSubmit="{{add}}" style="display: flex; align-items: center; gap: 8px; padding: 7px 7px 7px 22px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E2E2DC; box-shadow: 0 10px 30px rgba(24,24,27,.06)">
+        <label for="newmemo" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">새 메모</label>
+        <input id="newmemo" type="text" value="{{newText}}" onChange="{{onNew}}" placeholder="떠오른 경험을 한 줄로 남겨 두세요" style="flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 16px; color: #18181B; padding: 12px 0">
+        <button type="submit" disabled="{{cantAdd}}" style="flex: 0 0 auto; height: 46px; padding: 0 22px; border: 0; border-radius: 999px; cursor: pointer; background: {{addBg}}; color: {{addFg}}; font: inherit; font-size: 15px; font-weight: 600">저장</button>
+      </form>
+
+      <div role="group" aria-label="메모 필터" style="align-self: flex-start; display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: #F1F1EC">
+        <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+          <button class="seg" type="button" onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="border: 0; cursor: pointer; padding: 7px 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; background: {{t.bg}}; color: {{t.fg}}; box-shadow: {{t.sh}}">{{t.label}} {{t.n}}</button>
+        </sc-for>
+      </div>
+
+      <div style="border-top: 1px solid #18181B">
+        <sc-for list="{{memos}}" as="m" hint-placeholder-count="6">
+          <div class="{{m.cls}}" style="border-bottom: 1px solid #EEF1F4">
+            <sc-if value="{{m.view}}" hint-placeholder-val="{{ true }}">
+              <div style="display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 16px 8px">
+                <span style="font-size: 13px; color: #6B7684">{{m.date}}</span>
+                <div style="min-width: 0">
+                  <p style="margin: 0; font-size: 16px; line-height: 1.6">{{m.text}}</p>
+                  <sc-if value="{{m.used}}" hint-placeholder-val="{{ false }}">
+                    <a href="Write.dc.html" style="display: inline-block; margin-top: 4px; font-size: 13px; color: #2F7A44; text-decoration: none">글로 씀 · {{m.post}}</a>
+                  </sc-if>
+                </div>
+                <div style="display: flex; align-items: center; gap: 4px">
+                  <button class="act" type="button" onClick="{{m.edit}}" style="border: 0; background: transparent; cursor: pointer; padding: 8px 10px; border-radius: 999px; font: inherit; font-size: 13px; color: #52525B">수정</button>
+                  <sc-if value="{{m.unused}}" hint-placeholder-val="{{ true }}">
+                    <a href="Write.dc.html" style="padding: 8px 14px; border-radius: 999px; background: #18181B; color: #FFFFFF; font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap">글쓰기</a>
+                  </sc-if>
+                </div>
+              </div>
+            </sc-if>
+            <sc-if value="{{m.editing}}" hint-placeholder-val="{{ false }}">
+              <div style="padding: 14px 8px 16px; display: flex; flex-direction: column; gap: 10px">
+                <label for="editmemo" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">메모 수정</label>
+                <textarea id="editmemo" rows="2" value="{{editText}}" onChange="{{onEdit}}" style="width: 100%; box-sizing: border-box; border: 1px solid #7CCB86; border-radius: 14px; padding: 12px 14px; resize: none; font: inherit; font-size: 16px; line-height: 1.6; background: #FFFFFF"></textarea>
+                <div style="display: flex; align-items: center; gap: 6px">
+                  <sc-if value="{{m.askDelete}}" hint-placeholder-val="{{ false }}">
+                    <span style="font-size: 13px; color: #B3261E">이 메모를 지울까요?</span>
+                    <button type="button" onClick="{{m.remove}}" style="border: 0; cursor: pointer; padding: 8px 12px; border-radius: 999px; background: #B3261E; color: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600">지우기</button>
+                    <button type="button" onClick="{{cancelDelete}}" style="border: 0; cursor: pointer; padding: 8px 12px; border-radius: 999px; background: #F1F1EC; color: #3F3F46; font: inherit; font-size: 13px; font-weight: 600">아니요</button>
+                  </sc-if>
+                  <sc-if value="{{m.noAsk}}" hint-placeholder-val="{{ true }}">
+                    <button type="button" onClick="{{askDelete}}" style="border: 0; background: transparent; cursor: pointer; padding: 8px 4px; font: inherit; font-size: 13px; font-weight: 600; color: #B3261E">지우기</button>
+                  </sc-if>
+                  <span style="flex: 1"></span>
+                  <button type="button" onClick="{{cancelEdit}}" style="border: 0; cursor: pointer; padding: 8px 14px; border-radius: 999px; background: #F1F1EC; color: #3F3F46; font: inherit; font-size: 13px; font-weight: 600">취소</button>
+                  <button type="button" onClick="{{m.save}}" disabled="{{cantSave}}" style="border: 0; cursor: pointer; padding: 8px 16px; border-radius: 999px; background: {{saveBg}}; color: {{saveFg}}; font: inherit; font-size: 13px; font-weight: 600">저장</button>
+                </div>
+              </div>
+            </sc-if>
+          </div>
+        </sc-for>
+      </div>
+      <sc-if value="{{empty}}" hint-placeholder-val="{{ false }}">
+        <p style="margin: 0; padding: 32px 0; text-align: center; font-size: 15px; color: #6B7684">{{emptyText}}</p>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      filter: 'all', newText: '', editing: null, editText: '', askDel: false, fresh: null, nextId: 8,
+      list: [
+        { id: 1, date: '12.01', text: '[메모 내용 1]' },
+        { id: 2, date: '11.28', text: '[메모 내용 2]' },
+        { id: 3, date: '11.25', text: '[메모 내용 3]', post: '[이 메모로 쓴 글 제목]' },
+        { id: 4, date: '11.22', text: '[메모 내용 4]' },
+        { id: 5, date: '11.18', text: '[메모 내용 5]', post: '[이 메모로 쓴 글 제목]' },
+        { id: 6, date: '11.12', text: '[메모 내용 6]' },
+        { id: 7, date: '11.05', text: '[메모 내용 7]' }
+      ]
+    };
+  }
+  renderVals() {
+    const s = this.state;
+    const unusedN = s.list.filter((m) => !m.post).length;
+    const shown = s.list.filter((m) => s.filter === 'all' || (s.filter === 'unused' ? !m.post : !!m.post));
+    const can = s.newText.trim().length > 0;
+    const canSave = s.editText.trim().length > 0;
+    const tabDefs = [['all', '전체', s.list.length], ['unused', '아직 안 쓴', unusedN], ['used', '글로 쓴', s.list.length - unusedN]];
+    return {
+      total: s.list.length,
+      newText: s.newText, onNew: (e) => this.setState({ newText: e.target.value }),
+      cantAdd: !can, addBg: can ? '#18181B' : '#E7E7E1', addFg: can ? '#FFFFFF' : '#71717A',
+      add: (e) => { e.preventDefault(); if (!can) return; this.setState({ list: [{ id: s.nextId, date: '오늘', text: s.newText.trim() }].concat(s.list), fresh: s.nextId, nextId: s.nextId + 1, newText: '', filter: s.filter === 'used' ? 'all' : s.filter }); },
+      tabs: tabDefs.map(([id, label, n]) => ({ label: label, n: n, on: s.filter === id ? 'true' : 'false', bg: s.filter === id ? '#FFFFFF' : 'transparent', fg: s.filter === id ? '#18181B' : '#52525B', sh: s.filter === id ? '0 1px 2px rgba(24,24,27,.12)' : 'none', pick: () => this.setState({ filter: id }) })),
+      empty: shown.length === 0,
+      emptyText: s.list.length === 0 ? '아직 메모가 없어요' : '여기에 해당하는 메모가 없어요',
+      editText: s.editText, onEdit: (e) => this.setState({ editText: e.target.value }),
+      cantSave: !canSave, saveBg: canSave ? '#18181B' : '#E7E7E1', saveFg: canSave ? '#FFFFFF' : '#71717A',
+      cancelEdit: () => this.setState({ editing: null, askDel: false }),
+      askDelete: () => this.setState({ askDel: true }),
+      cancelDelete: () => this.setState({ askDel: false }),
+      memos: shown.map((m) => ({
+        cls: s.fresh === m.id ? 'row fresh' : 'row',
+        date: m.date, text: m.text, post: m.post || '', used: !!m.post, unused: !m.post,
+        editing: s.editing === m.id, view: s.editing !== m.id,
+        askDelete: s.editing === m.id && s.askDel, noAsk: !(s.editing === m.id && s.askDel),
+        edit: () => this.setState({ editing: m.id, editText: m.text, askDel: false }),
+        save: () => { if (!canSave) return; this.setState({ editing: null, list: s.list.map((x) => x.id === m.id ? Object.assign({}, x, { text: s.editText.trim() }) : x) }); },
+        remove: () => this.setState({ editing: null, askDel: false, list: s.list.filter((x) => x.id !== m.id) })
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>
