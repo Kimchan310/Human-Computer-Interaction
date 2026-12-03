@@ -11,7 +11,8 @@
 - 처음 보는 사진: 모든 빈칸.
 - 지난번에 넣지 못한 사진: 그 뒤로 새로 생긴 문단 뒤 빈칸만 (이미 본 자리에 다시 끼워 넣지 않는다).
 
-매칭: Claude(PHOTO_PLACE_MODEL, 기본 claude-sonnet-5-5)가 있으면 Claude, 없으면 코드 규칙(메뉴명·종류 낱말).
+매칭: 사진 모델이 있으면 모델로 (ANTHROPIC_API_KEY: PHOTO_PLACE_MODEL, 기본 claude-sonnet-5-5 /
+      없으면 VibeHub 게이트웨이 writer 등급, 기본 gpt-5.6-luna), 둘 다 없으면 코드 규칙(메뉴명·종류 낱말).
 어느 쪽이든 결과는 validate()가 코드로 다시 거른다.
 """
 
@@ -179,7 +180,7 @@ def claude_match(photos: list[dict], article: Article, slots: list[str], rhythm:
 def call_claude(system: str, content: list) -> dict:
     from .claude import call_json
     return call_json(os.getenv("PHOTO_PLACE_MODEL", "claude-sonnet-5-5"), system, content, SCHEMA,
-                     effort=os.getenv("PHOTO_PLACE_EFFORT", "medium"), fallback=True)
+                     effort=os.getenv("PHOTO_PLACE_EFFORT", "medium"), fallback=True, step="photo_place")
 
 
 # ---------------------------------------------------------------- 코드 검사
@@ -315,7 +316,7 @@ def verify(placements: list[dict], article: Article, image_of: Callable[[str], d
 def call_verify(system: str, content: list) -> dict:
     from .claude import call_json
     return call_json(os.getenv("PHOTO_VERIFY_MODEL", os.getenv("PHOTO_PLACE_MODEL", "claude-sonnet-5-5")),
-                     system, content, VERIFY_SCHEMA, effort=os.getenv("PHOTO_PLACE_EFFORT", "medium"), fallback=True)
+                     system, content, VERIFY_SCHEMA, effort=os.getenv("PHOTO_PLACE_EFFORT", "medium"), fallback=True, step="photo_verify")
 
 
 # ---------------------------------------------------------------- 한 번에

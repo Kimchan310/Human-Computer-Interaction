@@ -1,7 +1,8 @@
 """
 사진 설명 (캡셔닝): 사진 몇 장씩 Claude에 보내 구조화된 설명(JSON)을 받는다. 사진마다 한 번만 한다.
 
-- 모델: PHOTO_CAPTION_MODEL (기본 claude-haiku-5-5). 키: ANTHROPIC_API_KEY (server/.env)
+- 모델: ANTHROPIC_API_KEY가 있으면 PHOTO_CAPTION_MODEL (기본 claude-haiku-5-5),
+  없으면 VibeHub 게이트웨이의 fast 등급 (기본 deepseek-v4-flash). claude.py 참고
 - 설명은 글 내용과 상관없이 객관적으로 쓴다. 글과의 관련성은 배치 단계(4단계)가 판단한다.
 - 메뉴명 통일: 한 번에 BATCH장씩 보내고, 앞 묶음에서 나온 메뉴 이름과 대화에 나온 말을 다음 묶음에 알려 준다.
   같은 메뉴를 사진마다 다른 이름으로 적지 않게 하려는 것.
@@ -78,7 +79,8 @@ def _encoded(path: Path) -> str:
 
 def call_claude(system: str, content: list) -> dict:
     """실제 API 호출. 테스트·데모에서는 caption_photos의 call 인자로 바꿔 끼운다."""
-    return call_json(os.getenv("PHOTO_CAPTION_MODEL", "claude-haiku-5-5"), system, content, SCHEMA, effort="low")
+    return call_json(os.getenv("PHOTO_CAPTION_MODEL", "claude-haiku-5-5"), system, content, SCHEMA, effort="low",
+                     step="photo_caption")
 
 
 def caption_photos(photos: list[dict], path_of: Callable[[dict], Path], context: str = "",
