@@ -39,7 +39,9 @@ export function ChatPane({ ws, width, sessionKey, quote, onClearQuote, onUnlockQ
           <span className={styles.chatName}>
             <strong>{t('맛보')}</strong>
             {paused ? (
-              <span className={styles.status}>{t('질문 멈춤 · 부탁만 들어요')}</span>
+              <span className={styles.status}>
+                {state.finish_reason === 'complete' ? t('글 완성') : t('질문 멈춤 · 부탁만 들어요')}
+              </span>
             ) : (
               <span className={styles.status}>
                 <span aria-hidden="true" className={styles.statusDot} />

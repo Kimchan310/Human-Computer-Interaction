@@ -43,7 +43,7 @@ export const STARTER_TEXT: Record<Starter, { text: string; sub?: string }> = {
 };
 
 /** 질문이 아니라 안내인 백엔드 문구 (server/question_loop.py CLOSING_MESSAGE, REOPEN_MESSAGE) */
-const NOTE_PREFIXES = ['질문은 여기까지예요', '좋아요, 조금 더 이야기해 볼게요'];
+const NOTE_PREFIXES = ['질문은 여기까지예요', '좋아요, 조금 더 이야기해 볼게요', '글이 완성됐어요'];
 
 export function buildTimeline(state: SessionState, extras: Extra[], pending: Pending | null, starter?: Starter | null): ViewItem[] {
   const conv = state.conversation;
@@ -166,6 +166,13 @@ export function materialLevel(blocks: BackendBlock[]): Material {
   if (chars < 200) return 'low';
   if (chars < 600) return 'ok';
   return 'rich';
+}
+
+/** 진행도 칸 수. 마지막 칸은 정확히 꽉 찼을 때(= 서버가 “글이 완성됐어요!”로 끝낼 때)만 채운다. */
+export const PROGRESS_STEPS = 5;
+export function progressSteps(progress: number): number {
+  if (progress >= 1) return PROGRESS_STEPS;
+  return Math.max(0, Math.min(Math.floor(progress * PROGRESS_STEPS), PROGRESS_STEPS - 1));
 }
 
 // ---------------------------------------------------------------- 다른 이야기도 담기

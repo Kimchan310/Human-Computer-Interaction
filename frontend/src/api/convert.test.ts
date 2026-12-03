@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ordinal, ordinals } from '../lib/korean';
-import { buildTimeline, diffBlocks, materialLevel, resultText, revertChanges, SKIP_LEAD, topicNames, type Extra } from './convert';
+import { buildTimeline, diffBlocks, materialLevel, progressSteps, resultText, revertChanges, SKIP_LEAD, topicNames, type Extra } from './convert';
 import type { BackendMessage, SessionState } from './types';
 
 const msg = (m: Partial<BackendMessage> & Pick<BackendMessage, 'role' | 'content'>): BackendMessage => ({
@@ -27,6 +27,8 @@ function session(conversation: BackendMessage[], extra: Partial<SessionState> = 
     needs_topic: false,
     metrics: null,
     metrics_stale: false,
+    progress: 0,
+    suggest_topic: null,
     ...extra,
   };
 }
@@ -124,5 +126,16 @@ describe('작은 도구', () => {
 
   it('주제 칩은 aspect_map의 하위 요소 이름', () => {
     expect(topicNames({ 분위기: { 조명: ['d1'], 음악: [] }, 가격: {} }).sort()).toEqual(['가격', '음악', '조명']);
+  });
+});
+
+describe('progressSteps', () => {
+  it('마지막 칸은 꽉 찼을 때만 채운다', () => {
+    expect(progressSteps(0)).toBe(0);
+    expect(progressSteps(0.19)).toBe(0);
+    expect(progressSteps(0.2)).toBe(1);
+    expect(progressSteps(0.79)).toBe(3);
+    expect(progressSteps(0.99)).toBe(4);
+    expect(progressSteps(1)).toBe(5);
   });
 });

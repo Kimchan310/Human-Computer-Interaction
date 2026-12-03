@@ -104,3 +104,28 @@ def test_edit_request_changes_article_and_reasks_question():
     r = client.post(f"/api/sessions/{sid}/messages", json={"message": "직원분이 친절하게 설명해 주셨어요"},
                     headers=auth(token)).json()
     assert "edited" not in r and r["state"]["draft_stale"]
+
+
+def test_draft_returns_progress_and_completes_when_full(monkeypatch):
+    import server.app as app_module
+    from server.state import Metrics
+
+    token = client.post("/api/auth/demo").json()["token"]
+    sid = client.post("/api/sessions", json={}, headers=auth(token)).json()["state"]["session_id"]
+    client.post(f"/api/sessions/{sid}/messages", json={"message": "성수동 카페에 토요일에 갔어요"}, headers=auth(token))
+    st = client.post(f"/api/sessions/{sid}/draft", headers=auth(token)).json()["state"]
+    assert 0 <= st["progress"] < 1 and st["metrics"] and not st["finished"]
+
+    # 진행도가 꽉 차면 질문이 자동으로 끝난다
+    def full(s, complete_json, target=1200):
+        return Metrics(progress=1.0, length_ratio=1.0, text_hash=s.article.text_hash())
+    monkeypatch.setattr(app_module, "compute_metrics", full)
+    r = client.post(f"/api/sessions/{sid}/messages", json={"message": "조명이 노랗고 따뜻해서 오래 앉아 있었어요"},
+                    headers=auth(token)).json()
+    hidden_question = r["state"]["conversation"][-1]["content"]
+    st = client.post(f"/api/sessions/{sid}/draft", headers=auth(token)).json()["state"]
+    assert st["finished"] and st["finish_reason"] == "complete" and st["needs_final"]
+    assert st["conversation"][-1]["content"].startswith("글이 완성됐어요!")
+    assert all(m["content"] != hidden_question for m in st["conversation"])
+    st = client.post(f"/api/sessions/{sid}/draft", headers=auth(token)).json()["state"]   # 최종 완성
+    assert not st["needs_final"] and st["finished"]

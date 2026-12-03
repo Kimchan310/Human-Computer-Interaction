@@ -46,6 +46,10 @@ export type BackendMetrics = {
   missing: string[];
   sentence_count: number;
   text_hash: string;
+  progress: number; // 0~1, 1이면 글 완성 (서버가 질문을 끝냄)
+  length_ratio: number;
+  length_target: number;
+  distinct_count: number;
 };
 
 export type AskedQuestion = {
@@ -63,13 +67,15 @@ export type SessionState = {
   aspect_map: Record<string, Record<string, string[]>>;
   references: { doc_id: string; title: string; url: string }[];
   finished: boolean;
-  finish_reason: 'no_more_docs' | 'max_rounds' | 'user_stop' | null;
+  finish_reason: 'no_more_docs' | 'max_rounds' | 'user_stop' | 'complete' | null;
   article: BackendArticle;
   draft_stale: boolean;
   needs_final: boolean;
   needs_topic: boolean;
   metrics: BackendMetrics | null;
   metrics_stale: boolean;
+  progress: number; // 진행도 0~1 (숫자는 보여 주지 않고 칸으로)
+  suggest_topic: string | null; // 분량은 충분한데 빠진 '들어가야 할 내용' 하나
 };
 
 export type SessionSummary = { id: string; title: string; created_at: string; updated_at: string };

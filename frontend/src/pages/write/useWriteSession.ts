@@ -90,7 +90,9 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     async (before: BackendBlock[], at: number): Promise<void> => {
       setPending((p) => ({ steps: p?.steps ?? [STEP_APPLY], current: (p?.steps.length ?? 1) - 1, holdFrom: at, slow: false }));
       try {
-        const r = await api.writeDraft(sessionId, { onSlow: markSlow, onVerySlow: markVerySlow });
+        let r = await api.writeDraft(sessionId, { onSlow: markSlow, onVerySlow: markVerySlow });
+        // 진행도가 꽉 차서 서버가 방금 질문을 끝냈으면(“글이 완성됐어요!”) 이어서 최종 완성
+        if (r.state.needs_final) r = await api.writeDraft(sessionId, { onSlow: markSlow, onVerySlow: markVerySlow });
         const changes = diffBlocks(before, r.state.article.blocks);
         setState(r.state);
         const final = r.state.finished;

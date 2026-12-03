@@ -221,6 +221,8 @@ export function WritePage() {
     <main className={styles.main} ref={mainRef}>
       <ArticlePane
         article={ws.state.article}
+        progress={ws.state.progress}
+        suggestTopic={ws.state.suggest_topic}
         blogName={guest ? t('게스트') : user?.blog_name || t('내 블로그')}
         selectedId={selectedId}
         onSelect={setSelectedId}

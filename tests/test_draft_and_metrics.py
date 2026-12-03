@@ -85,3 +85,60 @@ def test_compute_metrics_percentages():
     m = compute_metrics(s, fake)
     assert (m.coverage, m.distinctiveness) == (50, 33)
     assert m.missing == ["가격/가성비"] and m.text_hash == s.article.text_hash()
+
+
+# ---------------------------------------------------------------- 진행도
+from server.metrics import compute_progress, fix_must_have, length_target  # noqa: E402
+from server.state import AskedQuestion, Message, Metrics  # noqa: E402
+
+
+def test_must_have_sorted_by_doc_count_and_fixed_once():
+    s = SessionState(all_aspects={"분위기": {"조명": ["d1", "d2", "d3"]}, "가격": {"가성비": ["d1", "d2", "d3", "d4"]}})
+    fix_must_have(s)
+    assert s.must_have_fixed == ["가격/가성비", "분위기/조명"]
+    s.all_aspects["메뉴"] = {"맛": ["d5", "d6", "d7"]}            # 다음 라운드에 새로 기준을 넘은 항목
+    fix_must_have(s)
+    assert s.must_have_fixed == ["가격/가성비", "분위기/조명"]      # 고정: 분모가 늘지 않음
+
+
+def test_coverage_uses_fixed_must_have():
+    s = SessionState(all_aspects={"분위기": {"조명": ["d1", "d2", "d3"]}, "메뉴": {"맛": ["d5", "d6", "d7"]}},
+                     must_have_fixed=["분위기/조명"])
+    s.article = art(("a", "조명이 노랗고 따뜻했어요.", False))
+    m = compute_metrics(s, lambda *a: {"covered": ["분위기/조명"], "sentences": []}, 1200)
+    assert m.must_have == ["분위기/조명"] and m.coverage == 100
+
+
+def test_length_target_from_blog_average():
+    assert length_target(None) == 1200
+    assert length_target({"features": {"layout": {"metrics": {"avg_post_chars": 2000}}}}) == 1400
+    assert length_target({"features": {"layout": {"metrics": {"avg_post_chars": 100}}}}) == 300
+
+
+def test_compute_progress_weights():
+    assert compute_progress(1200, 1200, 100, 3) == (1.0, 1.0)
+    assert compute_progress(600, 1200, 50, 0) == (round(0.35 * 0.5 + 0.35 * 0.5, 4), 0.5)
+    p, _ = compute_progress(1200, 1200, None, 3)                    # 기준 항목이 없으면 나머지 둘로
+    assert p == 1.0
+    assert compute_progress(5000, 1200, 100, 10)[0] == 1.0         # 넘쳐도 1
+
+
+def _metrics_state(length_ratio, progress, missing, target=""):
+    s = SessionState()
+    s.article = art(("a", "글", False))
+    s.metrics = Metrics(missing=missing, length_ratio=length_ratio, progress=progress, text_hash=s.article.text_hash())
+    if target:
+        s.current_tail = AskedQuestion(question="q", target=target, kind="tail")
+    return s
+
+
+def test_suggest_topic_rules():
+    assert _metrics_state(0.8, 0.5, ["가격/메뉴별 가격대"]).suggest_topic() is None      # 분량 부족 → 문장 없음
+    assert _metrics_state(1, 0.8, ["가격/메뉴별 가격대"]).suggest_topic() == "메뉴별 가격대"
+    assert _metrics_state(1, 0.8, []).suggest_topic() is None                          # 나만의 이야기만 부족 → 없음
+    assert _metrics_state(1, 1, ["가격/메뉴별 가격대"]).suggest_topic() is None
+    # 지금 질문하는 항목은 건너뛰고 다음 항목
+    s = _metrics_state(1, 0.8, ["가격/메뉴별 가격대", "분위기/조명"], target="가격/메뉴별 가격대")
+    assert s.suggest_topic() == "조명"
+    s.article = art(("a", "바뀐 글", False))                                                  # 지표가 지금 글과 다름
+    assert s.suggest_topic() is None

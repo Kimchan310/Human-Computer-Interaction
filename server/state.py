@@ -66,6 +66,11 @@ class Metrics(BaseModel):
     missing: List[str] = Field(default_factory=list)
     sentence_count: int = 0
     text_hash: str = ""                       # 계산할 때의 글 (바뀌면 다시 계산 필요)
+    # ---- 진행도 (metrics.py compute_progress)
+    progress: float = 0.0                     # 0~1. 1이면 글 완성 → 질문 자동 종료
+    length_ratio: float = 0.0                 # 분량: 글자 수 ÷ 목표 (최대 1)
+    length_target: int = 0                    # 목표 글자 수 (공백 제외)
+    distinct_count: int = 0                   # '나만의 이야기' 문장 수
 
 
 # ---------------------------------------------------------------- 세션
@@ -91,8 +96,10 @@ class SessionState(BaseModel):
     current_tail: Optional[AskedQuestion] = None
     followup_count: int = 0
     finished: bool = False
-    finish_reason: Optional[Literal["no_more_docs", "max_rounds", "user_stop"]] = None
+    finish_reason: Optional[Literal["no_more_docs", "max_rounds", "user_stop", "complete"]] = None
+    completed: bool = False                  # 진행도가 꽉 차서 자동 종료된 적 있음 ('더 쓰러 가기' 뒤엔 다시 자동 종료 안 함)
     needs_topic: bool = False                # 사용자가 쓸 경험이 없다고 함 → 주제 추천 버튼
+    must_have_fixed: List[str] = Field(default_factory=list)  # 들어가야 할 내용: 처음 정해지면 고정 (coverage가 내려가지 않게)
     edit_requests: List[str] = Field(default_factory=list)   # 대화 중 받은 글 수정 부탁 (글을 다시 쓸 때도 지킴)
 
     # ---- 글 / 지표
@@ -108,6 +115,19 @@ class SessionState(BaseModel):
     def needs_final(self) -> bool:
         """질문이 끝났는데 최종 완성 글을 아직 안 썼거나, 그 뒤로 재료가 늘었음."""
         return self.finished and self.material_count() > 0 and self.final_turns != self.material_count()
+
+    def suggest_topic(self) -> Optional[str]:
+        """진행도 아래 제안: 분량은 충분한데 들어가야 할 내용이 빠졌을 때, 빠진 항목 이름 하나.
+        지금 질문하고 있는 항목은 빼고, 참고 글에 많이 나온 항목부터. 지표가 지금 글과 다르면 None."""
+        m = self.metrics
+        if not m or m.text_hash != self.article.text_hash() or m.length_ratio < 1 or m.progress >= 1:
+            return None
+        cur = self.current_tail.target.strip() if self.current_tail else ""
+        for item in m.missing:
+            if cur and (item == cur or item.split("/")[0] == cur or cur.split("/")[0] == item):
+                continue
+            return item.split("/")[-1]
+        return None
 
     def skipped_targets(self) -> set:
         return {q.target for q in self.skipped if q.target and q.target != "차별점"}
@@ -129,4 +149,6 @@ class SessionState(BaseModel):
             "needs_topic": self.needs_topic,
             "metrics": self.metrics.model_dump() if self.metrics else None,
             "metrics_stale": bool(self.metrics) and self.metrics.text_hash != self.article.text_hash(),
+            "progress": self.metrics.progress if self.metrics else 0.0,
+            "suggest_topic": self.suggest_topic(),
         }
