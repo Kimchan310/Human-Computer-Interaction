@@ -57,7 +57,12 @@ def strict_schema(step: str, tier: "Tier") -> bool:
 # (reasoning_effort·thinking은 400으로 거절되고, reasoning.effort=low는 긴 입력에서 무시됨).
 # 측면 추출: 참고 글 10편(약 1만 5천 토큰)을 넣으면 추론만 1만 2천 토큰을 써서 43~136초 걸렸다
 # → 첫 답 처리 전체가 프런트 시간 제한(150초)을 넘겼다. 추론을 끄면 약 7초, 결과 형식·측면 수도 비슷했다.
-STEP_REASONING_OFF = {"step3_aspects"}
+# 지표(진행도): 글 반영(/draft) 응답이 이 호출을 기다린다. 추론을 켜 두면 응답이 한참 늦어
+# 화면엔 '오래 걸리고 있어요'만 뜨고 새로고침해야 글이 보였다 → 추론을 끄고 시간도 짧게 자른다(STEP_TIMEOUTS).
+STEP_REASONING_OFF = {"step3_aspects", "metrics"}
+
+# 호출별 시간 제한(초)과 재시도 없음. 실패해도 되는 부가 호출만 둔다 (지표는 실패하면 진행도만 그대로).
+STEP_TIMEOUTS = {"analysis_experience": 45.0, "analysis_summary": 45.0, "metrics": 25.0}
 
 
 def reasoning_off(step: str) -> bool:
@@ -210,7 +215,8 @@ def _request(tier: Tier, step: str, messages: list, schema: dict, strict: bool) 
         temperature = _env("ANALYSIS_TEMPERATURE")
         if temperature is not None:
             kwargs["temperature"] = float(temperature)
-        client = client.with_options(timeout=45.0, max_retries=0)
+    if step in STEP_TIMEOUTS:
+        client = client.with_options(timeout=STEP_TIMEOUTS[step], max_retries=0)
     if reasoning_off(step):
         kwargs["extra_body"] = {"reasoning": {"enabled": False}}
     try:

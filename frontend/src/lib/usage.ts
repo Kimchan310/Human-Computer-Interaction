@@ -4,6 +4,7 @@
  */
 import { readJSON, writeJSON } from './storage';
 import { t } from '../i18n';
+import { isOn } from '../features';
 
 export const DAILY_LIMIT = 50;
 
@@ -22,6 +23,7 @@ function today(): string {
 type Count = { day: string; n: number };
 
 export function consumeCall(): void {
+  if (!isOn('dailyLimit')) return;
   const c = readJSON<Count>('usage', { day: today(), n: 0 });
   const current = c.day === today() ? c : { day: today(), n: 0 };
   if (current.n >= DAILY_LIMIT) throw new UsageLimitError();

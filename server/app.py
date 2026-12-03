@@ -20,8 +20,8 @@
     GET  /api/sessions/{id}
     POST /api/sessions/{id}/messages   {message, stop, skip, include}  답변 → 다음 질문 (include=false: 반영 없이 넘어가기)
                                        글 수정 부탁("○○ 아래로 옮겨줘")이면 글만 고치고 같은 질문 (응답에 edited: true)
-    POST /api/sessions/{id}/draft                             실시간 글 갱신 (질문이 끝났으면 최종 완성)
-                                                              + 진행도 계산, 꽉 차면 질문 자동 종료 ('글이 완성됐어요!')
+    POST /api/sessions/{id}/draft                             실시간 글 갱신 (질문이 끝났으면 최종 완성). 글만 바로 돌려준다
+    POST /api/sessions/{id}/progress                          글 반영 뒤 진행도 계산, 꽉 차면 질문 자동 종료 ('글이 완성됐어요!')
     PUT  /api/sessions/{id}/article                           사용자가 고친 글 저장 (잠금)
     POST /api/sessions/{id}/metrics                           지표 계산
     POST /api/sessions/{id}/continue                          '더 쓰러 가기'
@@ -392,7 +392,18 @@ def update_draft(session_id: str, user: dict = Depends(current_user)):
         if final:
             latest.final_turns = snapshot.material_count()
         _save(user, latest)
-    return {"state": _update_progress(user, latest, profile).public_view()}
+    # 진행도(지표)는 LLM을 한 번 더 부른다. 그걸 기다리면 글이 늦게 보여서, 프런트가 /progress로 따로 부른다
+    return {"state": latest.public_view()}
+
+
+@app.post("/api/sessions/{session_id}/progress")
+def update_progress(session_id: str, user: dict = Depends(current_user)):
+    """글 반영 뒤 진행도 다시 계산 (실패해도 오류 없이 지금 상태). 꽉 차면 질문을 끝낸다 → needs_final."""
+    s = _load(user, session_id)
+    if s.metrics and s.metrics.text_hash == s.article.text_hash():
+        return {"state": s.public_view()}            # 이미 지금 글로 계산함
+    profile = storage.latest_profile(user["id"], ready_only=True)
+    return {"state": _update_progress(user, s, profile).public_view()}
 
 
 def _update_progress(user: dict, s: SessionState, profile) -> SessionState:

@@ -133,15 +133,16 @@ def _metrics_state(length_ratio, progress, missing, target=""):
 
 
 def test_suggest_topic_rules():
-    assert _metrics_state(0.8, 0.5, ["가격/메뉴별 가격대"]).suggest_topic() is None      # 분량 부족 → 문장 없음
+    assert _metrics_state(0.1, 0.2, ["가격/메뉴별 가격대"]).suggest_topic() == "메뉴별 가격대"  # 분량과 관계없이 추천
     assert _metrics_state(1, 0.8, ["가격/메뉴별 가격대"]).suggest_topic() == "메뉴별 가격대"
-    assert _metrics_state(1, 0.8, []).suggest_topic() is None                          # 나만의 이야기만 부족 → 없음
-    assert _metrics_state(1, 1, ["가격/메뉴별 가격대"]).suggest_topic() is None
+    assert _metrics_state(1, 0.8, []).suggest_topic() is None                          # 커버리지 꽉 참 → 없음
     # 지금 질문하는 항목은 건너뛰고 다음 항목
     s = _metrics_state(1, 0.8, ["가격/메뉴별 가격대", "분위기/조명"], target="가격/메뉴별 가격대")
     assert s.suggest_topic() == "조명"
-    s.article = art(("a", "바뀐 글", False))                                                  # 지표가 지금 글과 다름
-    assert s.suggest_topic() is None
+    s.article = art(("a", "바뀐 글", False))                                                  # 지표가 지금 글보다 오래돼도 추천
+    assert s.suggest_topic() == "조명"
+    # 지금 질문하는 항목만 남았으면 그 항목
+    assert _metrics_state(1, 0.8, ["가격/메뉴별 가격대"], target="가격/메뉴별 가격대").suggest_topic() == "메뉴별 가격대"
 
 
 def test_draft_and_final_receive_style_as_data_without_extra_calls():

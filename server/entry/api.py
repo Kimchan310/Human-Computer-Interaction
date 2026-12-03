@@ -1,4 +1,5 @@
 """비밀번호 없는 진입 API. 블로그 ID는 사용자 소유권 확인에 절대 쓰지 않는다."""
+from typing import Optional
 from uuid import UUID
 import threading
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
@@ -11,7 +12,7 @@ from ..style_profile import extract_profile
 
 class StartRequest(BaseModel):
     request_id: UUID
-    blog_id: str | None = Field(default=None, max_length=100)
+    blog_id: Optional[str] = Field(default=None, max_length=100)
 
 
 class DefaultRequest(BaseModel):

@@ -134,9 +134,13 @@ export function WritePage() {
       ws.setInput('');
       return;
     }
+    // 보내자마자 입력창을 비운다 (보낸 말은 대화에 바로 보인다). 실패하면 다시 고쳐 보낼 수 있게 되돌린다
+    ws.setInput('');
     void ws.send(text).then((ok) => {
-      if (!ok) return;
-      ws.setInput('');
+      if (!ok) {
+        ws.setInput((cur) => (cur.trim() ? cur : text)); // 그사이 새로 쓴 말이 있으면 그대로 둔다
+        return;
+      }
       if (pickedMemo) markMemoUsed(userKey, pickedMemo, id);
       setPickedMemo(null);
     });

@@ -211,7 +211,7 @@ export function ArticlePane(p: Props) {
               </span>
               {p.suggestTopic && (
                 <span className={styles.meterSuggest}>
-                  {t('‘{item}’에 대한 내용을 작성해보는 것은 어떤가요?', { item: p.suggestTopic })}
+                  {t('‘{item}’, 이 내용을 작성해보시는 건 어떤가요?', { item: p.suggestTopic })}
                 </span>
               )}
             </div>

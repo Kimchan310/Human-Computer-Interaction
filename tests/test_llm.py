@@ -20,6 +20,11 @@ class FakeClient:
         self.replies = list(replies)
         self.calls = []
         self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+        self.options = {}
+
+    def with_options(self, **kwargs):              # 호출별 시간 제한 (llm.STEP_TIMEOUTS)
+        self.options = kwargs
+        return self
 
     def create(self, **kwargs):
         self.calls.append(kwargs)
@@ -167,3 +172,11 @@ def test_other_bad_request_is_not_retried(fake):
     fake([BadRequestError("invalid model")])
     with pytest.raises(BadRequestError):
         llm.complete_json("step3_aspects", "sys", "user", SCHEMA)
+
+
+def test_metrics_call_is_fast_and_bounded(fake):
+    """지표는 /draft 응답이 기다리는 호출: 추론을 끄고, 시간 제한·재시도 없음으로 오래 붙잡지 않는다."""
+    client = fake([json.dumps({"covered": [], "sentences": []})])
+    llm.complete_json("metrics", "sys", "user", {"type": "object"})
+    assert client.calls[0]["extra_body"] == {"reasoning": {"enabled": False}}
+    assert client.options == {"timeout": llm.STEP_TIMEOUTS["metrics"], "max_retries": 0}
