@@ -8,7 +8,7 @@ type Props = { id: string; article: BackendArticle };
 export function FinalAnalysis({ id, article }: Props) {
   const [feedback, setFeedback] = useState<FinalAnalysisResult | null>(null);
   const [loading, setLoading] = useState(true);
-  const revision = JSON.stringify([article.title, article.blocks.map(b => b.text)]);
+  const revision = JSON.stringify(article.blocks.map(b => b.text));
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;

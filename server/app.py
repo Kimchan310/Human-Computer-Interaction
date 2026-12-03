@@ -622,7 +622,11 @@ def _analysis_settings():
 
 
 def _analysis_key(s, settings):
-    return final_analysis_service.cache_key(s.article, s.article_type, settings, DEMO_MODE, s.source_doc_id, s.source_url,
+    article = s.article
+    context = s.title_analysis_context
+    if context and context.get('body') == article.plain_text():
+        article = article.model_copy(update={'title': context['title']})
+    return final_analysis_service.cache_key(article, s.article_type, settings, DEMO_MODE, s.source_doc_id, s.source_url,
         {"metrics": s.metrics.model_dump() if s.metrics else None, "must_have": s.must_have_fixed, "aspects": s.all_aspects})
 
 
@@ -697,3 +701,11 @@ def start_final_analysis(session_id: str, user: dict = Depends(current_user)):
             _analysis_jobs.add(session_id)
         _analysis_pool.submit(_run_final_analysis, user, s, settings, key)
     return final_analysis_service.public_result({"status": "running", "key": None}, None)
+
+
+# 독립 제목 추천/확정 API. 본문과 글 생성 로직은 수정하지 않는다.
+from .titles import service as title_service
+from .titles.api import router as title_router
+title_service.init_db()
+app.include_router(title_router(current_user, _load, _save, session_lock, _analysis_key,
+                               _analysis_settings, storage.latest_profile, complete_json))

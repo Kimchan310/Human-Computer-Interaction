@@ -9,6 +9,7 @@ import { isImageBlock, type SessionState } from '../../api/types';
 import { Feature } from '../../components/Feature';
 import { isOn } from '../../features';
 import { usePhotoUrl } from '../../lib/photoUrl';
+import { TitleEditor } from '../../features/titles/TitleEditor';
 import { FinalAnalysis } from '../../components/FinalAnalysis';
 import { useAuth } from '../../lib/auth';
 import { blogIdOf } from '../../lib/blog';
@@ -137,6 +138,8 @@ export function DonePage() {
             <FinalAnalysis id={id} article={a} />
           </div>
         )}
+
+        {!working && !state.needs_final && <TitleEditor id={id} article={a} onSaved={setState} />}
 
         <div className={styles.actions}>
           <Feature name="copyForNaver">

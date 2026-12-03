@@ -100,6 +100,7 @@ class SessionState(BaseModel):
     article_type: Optional[str] = None
     source_doc_id: Optional[str] = None
     source_url: Optional[str] = None
+    title_analysis_context: Optional[dict] = None  # 제목만 수정할 때 기존 평가 연결 보존
     final_analysis: Optional[dict] = None  # 내부 전용, public_view에는 노출하지 않는다.
 
     # ---- 질문 루프 (명세의 상태)

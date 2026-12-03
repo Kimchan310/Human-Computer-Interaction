@@ -1,5 +1,17 @@
 /** 영어 화면 글자. 키는 화면에 쓰인 한국어 그대로, {n} 같은 자리는 같은 이름으로 둔다. */
 export const en: Record<string, string> = {
+  "제목 추천 및 편집": "Title suggestions and editing",
+  "제목을 추천하지 못했어요. 직접 작성할 수 있어요.": "Could not suggest titles. You can write your own.",
+  "제목을 저장하지 못했어요.": "Could not save the title.",
+  "본문에 어울리는 제목을 만들고 있어요…": "Creating titles for your post\u2026",
+  "평가가 끝나면 제목을 추천해요. 직접 작성도 가능해요.": "Titles will be suggested after analysis. You can also write your own.",
+  "제목 다시 추천": "Suggest new titles",
+  "최종 제목": "Final title",
+  "제목 지우기": "Clear title",
+  "제목 확정": "Confirm title",
+  "현재 저장된 제목": "Saved title",
+  "저장하는 중…": "Saving\u2026",
+
   '전하고 싶은 내용을 한 편의 글로 정리해 독자와 나눌 수 있는 바탕을 만들었어요.': 'You have organized what you want to share into a post that can reach your readers.',
   '글로 남긴 내용은 나중에 다시 돌아보며 기억과 생각을 정리하는 데 도움이 될 수 있어요.': 'Your writing can help you revisit and organize your memories and thoughts later.',
 
