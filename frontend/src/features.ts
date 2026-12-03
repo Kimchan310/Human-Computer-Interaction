@@ -30,7 +30,7 @@ export const FEATURES = {
   autosave: true,           // 자동 저장 (서버가 매번 저장)
 
   // 사진
-  photoUpload: false,
+  photoUpload: true,        // 사진 올리기 · 글 속 사진 블록 (옮기기, 빼기) · 사진 칸
   photoOrganize: false,
   photoPanel: false,
 

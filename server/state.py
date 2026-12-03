@@ -40,8 +40,11 @@ class CachedDoc(BaseModel):
 # ---------------------------------------------------------------- 글 (왼쪽 편집기)
 class Block(BaseModel):
     id: str = Field(default_factory=new_block_id)
-    text: str
-    locked: bool = False                     # 사용자가 직접 고친 문단 → AI가 다시 고치지 않음
+    kind: Literal["text", "image"] = "text"  # image: 사진 묶음 (text는 비어 있음)
+    text: str = ""
+    image_ids: List[str] = Field(default_factory=list)   # kind="image"일 때 사진 id (순서대로)
+    auto: bool = False                       # 맛보가 자동으로 넣은 사진 블록 (사용자가 손대면 locked)
+    locked: bool = False                     # 사용자가 직접 고친 문단·옮긴 사진 → AI가 다시 고치지 않음
 
 
 class Article(BaseModel):
@@ -50,12 +53,28 @@ class Article(BaseModel):
     blocks: List[Block] = Field(default_factory=list)
     deleted_texts: List[str] = Field(default_factory=list)   # 사용자가 지운 문단 (다시 쓰지 않음)
 
+    def text_blocks(self) -> List[Block]:
+        return [b for b in self.blocks if b.kind == "text"]
+
+    def placed_image_ids(self) -> List[str]:
+        return [i for b in self.blocks if b.kind == "image" for i in b.image_ids]
+
     def plain_text(self) -> str:
-        return "\n\n".join(b.text for b in self.blocks if b.text.strip())
+        return "\n\n".join(b.text for b in self.text_blocks() if b.text.strip())
 
     def text_hash(self) -> str:
         import hashlib
         return hashlib.sha1((self.title + "\n" + self.plain_text()).encode()).hexdigest()[:12]
+
+
+class PhotoQuestion(BaseModel):
+    """글이 완성된 뒤 글에 못 들어간 사진으로 묻는 경험 질문 (server/photo_questions.py)"""
+    photo_id: str
+    question: str
+    options: List[str] = Field(default_factory=list)
+    reason: str = ""
+    status: Literal["open", "answered", "skipped"] = "open"
+    answer: str = ""
 
 
 class Metrics(BaseModel):
@@ -106,6 +125,9 @@ class SessionState(BaseModel):
     needs_topic: bool = False                # 사용자가 쓸 경험이 없다고 함 → 주제 추천 버튼
     must_have_fixed: List[str] = Field(default_factory=list)  # 들어가야 할 내용: 처음 정해지면 고정 (coverage가 내려가지 않게)
     edit_requests: List[str] = Field(default_factory=list)   # 대화 중 받은 글 수정 부탁 (글을 다시 쓸 때도 지킴)
+    photo_seen_blocks: List[str] = Field(default_factory=list)  # 사진 자동 배치 때 이미 본 문단 id
+    photo_offered: List[str] = Field(default_factory=list)      # 자동 배치에 한 번이라도 내놓은 사진 id
+    photo_questions: List[PhotoQuestion] = Field(default_factory=list)  # 남은 사진 질문 (한 번 만들면 다시 안 만듦)
 
     # ---- 글 / 지표
     article: Article = Field(default_factory=Article)
@@ -156,4 +178,5 @@ class SessionState(BaseModel):
             "metrics_stale": bool(self.metrics) and self.metrics.text_hash != self.article.text_hash(),
             "progress": self.metrics.progress if self.metrics else 0.0,
             "suggest_topic": self.suggest_topic(),
+            "photo_questions": [q.model_dump() for q in self.photo_questions],
         }

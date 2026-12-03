@@ -2,7 +2,7 @@
  * 백엔드 응답 → 화면 모양 변환 (SPEC 12-2: 백엔드 응답이 화면과 다르면 여기서 맞춘다).
  */
 import { ordinals } from '../lib/korean';
-import type { BackendBlock, SessionState } from './types';
+import { isImageBlock, type BackendBlock, type SessionState } from './types';
 import { t } from '../i18n';
 
 // ---------------------------------------------------------------- 대화
@@ -120,8 +120,10 @@ export function buildTimeline(state: SessionState, extras: Extra[], pending: Pen
 }
 
 // ---------------------------------------------------------------- 글 비교 (결과 카드, 되돌리기)
-/** 글 반영 전후를 비교한다. 잠긴 문단은 서버가 바꾸지 않으므로 보지 않는다. */
-export function diffBlocks(before: BackendBlock[], after: BackendBlock[]): Change[] {
+/** 글 반영 전후를 비교한다. 잠긴 문단은 서버가 바꾸지 않으므로 보지 않는다. 사진 블록도 보지 않는다 (index = 몇 번째 글 문단). */
+export function diffBlocks(beforeAll: BackendBlock[], afterAll: BackendBlock[]): Change[] {
+  const before = beforeAll.filter((b) => !isImageBlock(b));
+  const after = afterAll.filter((b) => !isImageBlock(b));
   const prev = new Map(before.map((b, i) => [b.id, { block: b, index: i }]));
   const afterIds = new Set(after.map((b) => b.id));
   const changes: Change[] = [];
@@ -152,7 +154,11 @@ export function revertChanges(current: BackendBlock[], changes: Change[]): Backe
     else if (c.kind === 'changed') blocks = blocks.map((b) => (b.id === c.id && !b.locked ? { ...b, text: c.before } : b));
   }
   for (const c of [...changes].filter((c) => c.kind === 'removed').sort((a, b) => a.index - b.index)) {
-    if (!blocks.some((b) => b.id === c.id)) blocks.splice(Math.min(c.index, blocks.length), 0, { id: c.id, text: c.before, locked: false });
+    if (blocks.some((b) => b.id === c.id)) continue;
+    // index는 글 문단 기준 → 지금 c.index번째 글 문단 앞에 넣는다 (사진 블록은 건너뜀)
+    const textPositions = blocks.flatMap((b, i) => (isImageBlock(b) ? [] : [i]));
+    const at = c.index < textPositions.length ? textPositions[c.index] : blocks.length;
+    blocks.splice(at, 0, { id: c.id, text: c.before, locked: false });
   }
   return blocks;
 }
@@ -161,7 +167,7 @@ export function revertChanges(current: BackendBlock[], changes: Change[]): Backe
 export type Material = 'none' | 'low' | 'ok' | 'rich';
 
 export function materialLevel(blocks: BackendBlock[]): Material {
-  const chars = blocks.reduce((n, b) => n + b.text.replace(/\s/g, '').length, 0);
+  const chars = blocks.reduce((n, b) => n + (isImageBlock(b) ? 0 : b.text.replace(/\s/g, '').length), 0);
   if (chars === 0) return 'none';
   if (chars < 200) return 'low';
   if (chars < 600) return 'ok';

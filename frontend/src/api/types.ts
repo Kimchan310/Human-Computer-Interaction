@@ -29,7 +29,48 @@ export type BackendMessage = {
   reason: string | null;
 };
 
-export type BackendBlock = { id: string; text: string; locked: boolean };
+/** kind="image"면 사진 묶음 (text는 비어 있음). 예전 응답에는 kind·image_ids가 없을 수 있어 선택값. */
+export type BackendBlock = {
+  id: string;
+  text: string;
+  locked: boolean;
+  kind?: 'text' | 'image';
+  image_ids?: string[];
+  /** 맛보가 자동으로 넣은 사진 블록 */
+  auto?: boolean;
+};
+
+export const isImageBlock = (b: BackendBlock) => b.kind === 'image';
+
+/** 올린 사진 (server/storage.py photos). status: excluded = 사용자가 뺀 사진 */
+export type Photo = {
+  id: string;
+  session_id: string;
+  filename: string;
+  upload_order: number;
+  taken_at: string | null;
+  width: number;
+  height: number;
+  /** active: 쓸 사진, candidate: 비슷한 사진 묶음의 다른 컷, excluded: 사용자가 뺀 사진 */
+  status: 'active' | 'candidate' | 'excluded';
+  caption: PhotoCaption | null;
+  /** 비슷한 사진 묶음 (혼자면 null) */
+  cluster_id: string | null;
+  created_at: string;
+  /** 흐림 · 어두움 · 잘림 · 개인정보 (목록 응답에만) */
+  flags?: string[];
+};
+
+/** server/photo_caption.py SCHEMA */
+export type PhotoCaption = {
+  type: string;
+  menu: string;
+  shot: string;
+  detail: string;
+  text_in_photo: string;
+  quality: string;
+  privacy: boolean;
+};
 
 export type BackendArticle = {
   title: string;
@@ -76,6 +117,17 @@ export type SessionState = {
   metrics_stale: boolean;
   progress: number; // 진행도 0~1 (숫자는 보여 주지 않고 칸으로)
   suggest_topic: string | null; // 분량은 충분한데 빠진 '들어가야 할 내용' 하나
+  /** 글 완성 뒤 글에 못 들어간 사진으로 묻는 경험 질문 (예전 응답에는 없음) */
+  photo_questions?: PhotoQuestion[];
+};
+
+export type PhotoQuestion = {
+  photo_id: string;
+  question: string;
+  options: string[];
+  reason: string;
+  status: 'open' | 'answered' | 'skipped';
+  answer: string;
 };
 
 export type SessionSummary = { id: string; title: string; created_at: string; updated_at: string };

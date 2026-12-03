@@ -66,6 +66,32 @@ def drop_title_repeat(title: str, blocks: list[Block]) -> list[Block]:
 
 
 def merge_draft(current: Article, output: dict) -> Article:
+    """LLM은 글 블록만 다룬다. 사진 블록은 글을 병합한 뒤 원래 자리(바로 앞 블록 뒤)에 다시 넣는다."""
+    text_only = Article(title=current.title, title_locked=current.title_locked,
+                        blocks=current.text_blocks(), deleted_texts=list(current.deleted_texts))
+    merged = _merge_text(text_only, output)
+    merged.blocks = reinsert_image_blocks(current.blocks, merged.blocks)
+    return merged
+
+
+def reinsert_image_blocks(original: list[Block], result: list[Block]) -> list[Block]:
+    """original에 있던 사진 블록을 result에 다시 넣는다. 자리는 원래 바로 앞에 있던 블록(글·사진) 뒤.
+    앞 블록이 사라졌으면 그보다 앞 블록 뒤, 아무것도 없으면 맨 앞. 사진 블록끼리 순서는 원래대로."""
+    result = [b for b in result if b.kind == "text"]
+    for idx, b in enumerate(original):
+        if b.kind != "image":
+            continue
+        pos = 0
+        for prev in reversed(original[:idx]):
+            j = next((k for k, r in enumerate(result) if r.id == prev.id), None)
+            if j is not None:
+                pos = j + 1
+                break
+        result.insert(pos, b.model_copy())
+    return result
+
+
+def _merge_text(current: Article, output: dict) -> Article:
     locked = {b.id: b for b in current.blocks if b.locked}
     existing = {b.id for b in current.blocks}
     result: list[Block] = []
@@ -113,11 +139,16 @@ def apply_user_edit(current: Article, edited: Article) -> Article:
     """front에서 사용자가 고친 글을 받는다. 사라진 문단은 '사용자가 지운 내용'으로 기록."""
     seen, blocks = set(), []
     for b in edited.blocks:
+        if b.kind == "image" and not b.image_ids:
+            continue                                   # 사진을 다 뺀 사진 블록은 없앤다
         bid = b.id if b.id and b.id not in seen else new_block_id()
         seen.add(bid)
-        blocks.append(Block(id=bid, text=b.text, locked=b.locked))
+        if b.kind == "image":
+            blocks.append(Block(id=bid, kind="image", image_ids=list(b.image_ids), locked=b.locked, auto=b.auto))
+        else:
+            blocks.append(Block(id=bid, text=b.text, locked=b.locked))
     deleted = list(current.deleted_texts)
-    for b in current.blocks:
+    for b in current.text_blocks():
         if b.id not in seen and b.text.strip() and b.text not in deleted:
             deleted.append(b.text)
     return Article(title=edited.title, title_locked=edited.title_locked, blocks=blocks, deleted_texts=deleted)
@@ -131,7 +162,7 @@ def write_draft(s: SessionState, profile: Optional[dict], complete_json: Callabl
     current = {
         "title": s.article.title,
         "title_locked": s.article.title_locked,
-        "blocks": [{"id": b.id, "locked": b.locked, "text": b.text} for b in s.article.blocks],
+        "blocks": [{"id": b.id, "locked": b.locked, "text": b.text} for b in s.article.text_blocks()],
     }
     user = (
         f"<conversation>\n{fmt_conversation(s, for_draft=True)}\n</conversation>\n\n"
@@ -166,7 +197,7 @@ def edit_by_request(s: SessionState, instruction: str, profile: Optional[dict], 
     current = {
         "title": s.article.title,
         "title_locked": s.article.title_locked,
-        "blocks": [{"id": b.id, "locked": b.locked, "text": b.text} for b in s.article.blocks],
+        "blocks": [{"id": b.id, "locked": b.locked, "text": b.text} for b in s.article.text_blocks()],
     }
     user = (
         f"<request>\n{instruction}\n</request>\n\n"

@@ -1,10 +1,11 @@
 /** 왼쪽 칸: 실제 네이버 블로그 글처럼 보이는 글 미리보기 + 하단 바 (SPEC 5-1) */
 import { useState } from 'react';
 import { materialLevel, PROGRESS_STEPS, progressSteps } from '../../api/convert';
-import type { BackendArticle } from '../../api/types';
+import { isImageBlock, type BackendArticle, type Photo } from '../../api/types';
 import { Feature } from '../../components/Feature';
 import { Icon } from '../../components/Icon';
 import { isOn } from '../../features';
+import { PhotoBlock, PhotoTray } from './Photos';
 import styles from './Write.module.css';
 import { t } from '../../i18n';
 
@@ -21,12 +22,27 @@ type Props = {
   onToggleLock: (id: string) => void;
   onAddParagraph: (text: string) => void;
   onDone: () => void;
+  photos: Photo[];
+  uploading: boolean;
+  photoErrors: string[];
+  onDismissPhotoErrors: () => void;
+  onUploadPhotos: (files: File[]) => void;
+  onInsertPhoto: (photoId: string, afterId: string | null) => void;
+  onMoveBlock: (blockId: string, dir: -1 | 1) => void;
+  onRemovePhoto: (blockId: string, photoId: string) => void;
+  onExcludePhoto: (photoId: string) => void;
+  analyzing: boolean;
+  placing: boolean;
+  onPlaceAll: () => void;
+  onSwapPhoto: (blockId: string, fromId: string, toId: string) => void;
 };
 
 export function ArticlePane(p: Props) {
   const { article } = p;
-  const blocks = article.blocks.filter((b) => b.text.trim());
+  const blocks = article.blocks.filter((b) => isImageBlock(b) || b.text.trim());
   const empty = blocks.length === 0;
+  const placedIds = new Set(article.blocks.flatMap((b) => b.image_ids ?? []));
+  const selectedText = article.blocks.find((b) => b.id === p.selectedId && !isImageBlock(b));
   const material = materialLevel(blocks);
   const filled = progressSteps(p.progress);
   const [adding, setAdding] = useState(false);
@@ -73,7 +89,21 @@ export function ArticlePane(p: Props) {
           ) : (
             <div className={styles.blocks}>
               {article.blocks.map((b, i) => {
-                if (!b.text.trim()) return null;
+                if (isOn('photoUpload') && isImageBlock(b))
+                  return (
+                    <PhotoBlock
+                      key={b.id || `img-${i}`}
+                      block={b}
+                      photos={p.photos}
+                      onSwap={(from, to) => p.onSwapPhoto(b.id, from, to)}
+                      first={i === 0}
+                      last={i === article.blocks.length - 1}
+                      flash={p.flashIds.includes(b.id)}
+                      onMove={(dir) => p.onMoveBlock(b.id, dir)}
+                      onRemove={(photoId) => p.onRemovePhoto(b.id, photoId)}
+                    />
+                  );
+                if (isImageBlock(b) || !b.text.trim()) return null;
                 const selected = p.selectedId === b.id;
                 const cls = [selected ? styles.paraSelected : styles.para, p.flashIds.includes(b.id) ? styles.flash : ''].join(' ');
                 return (
@@ -132,6 +162,23 @@ export function ArticlePane(p: Props) {
             <button type="button" className={styles.addBtn} onClick={() => setAdding(true)}>
               {t('＋ 문단 직접 쓰기')}
             </button>
+          )}
+
+          {isOn('photoUpload') && (
+            <PhotoTray
+              photos={p.photos}
+              placedIds={placedIds}
+              insertHint={selectedText ? t('누르면 고른 문단 아래에 넣어요') : t('누르면 글 끝에 넣어요')}
+              uploading={p.uploading}
+              analyzing={p.analyzing}
+              placing={p.placing}
+              onPlaceAll={p.onPlaceAll}
+              errors={p.photoErrors}
+              onDismissErrors={p.onDismissPhotoErrors}
+              onUpload={p.onUploadPhotos}
+              onInsert={(id) => p.onInsertPhoto(id, selectedText ? selectedText.id : null)}
+              onExclude={p.onExcludePhoto}
+            />
           )}
         </div>
       </div>

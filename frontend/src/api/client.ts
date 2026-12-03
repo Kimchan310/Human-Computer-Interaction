@@ -53,15 +53,16 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   const verySlowTimer = opts.onVerySlow ? setTimeout(opts.onVerySlow, VERY_SLOW_MS) : undefined;
   const abortTimer = setTimeout(() => controller.abort(), opts.llm ? LLM_TIMEOUT_MS : TIMEOUT_MS);
 
+  const form = opts.body instanceof FormData; // 파일 올리기: Content-Type은 브라우저가 정한다
   let res: Response;
   try {
     res = await fetch(BASE + path, {
       method: opts.method ?? 'GET',
       headers: {
-        ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(opts.body !== undefined && !form ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: form ? (opts.body as FormData) : opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: controller.signal,
     });
   } catch (e) {
@@ -80,4 +81,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
     throw new ApiError(typeof detail === 'string' ? t(detail) : t('요청이 실패했어요 ({n})', { n: res.status }), res.status);
   }
   return data as T;
+}
+
+/** 로그인이 필요한 이미지 파일. <img src>는 토큰을 못 보내서 blob으로 받아 object URL을 만든다. */
+export async function requestBlob(path: string): Promise<Blob> {
+  const res = await fetch(BASE + path, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new ApiError(t('사진을 불러오지 못했어요.'), res.status);
+  return res.blob();
 }

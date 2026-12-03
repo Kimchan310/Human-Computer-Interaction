@@ -211,4 +211,30 @@ def fake_complete_json(step: str, system: str, user: str, schema: dict) -> dict:
             "examples": [{"post_index": int(i), "excerpt": body.split("\n\n")[0]} for i, body in posts[:3]],
         }
 
+    if step == "photo_question":
+        items = re.findall(r'"photo_id": "([^"]+)", "type": "([^"]*)"', user)
+        return {"questions": [{"photo_id": pid, "question": f"이 {kind} 사진, 그때 어땠어요?",
+                               "options": ["생각보다 좋았어요", "평범했어요", "아쉬웠어요"],
+                               "reason": "데모: 글에 아직 없는 사진이라서"} for pid, kind in items]}
+
+    if step == "photo_paragraph":
+        answer = _between(user, "answer").strip()
+        return {"text": answer if answer.endswith((".", "!", "?", "요")) else answer + "."}
+
     raise ValueError(f"demo: 알 수 없는 step {step}")
+
+
+# ---------------------------------------------------------------- 가짜 사진 설명 (server/photo_caption.py call 자리)
+_FAKE_PHOTO_TYPES = ["음식", "외관", "내부", "메뉴판", "음식", "음료"]
+
+
+def fake_caption_call(system: str, content: list) -> dict:
+    """사진 묶음 → 그럴듯한 고정 설명. 실제로 사진을 보지 않는다 (화면 흐름 확인용)."""
+    n = sum(1 for c in content if c.get("type") == "image")
+    photos = []
+    for i in range(n):
+        kind = _FAKE_PHOTO_TYPES[i % len(_FAKE_PHOTO_TYPES)]
+        photos.append({"index": i, "type": kind, "menu": "크림 파스타" if kind == "음식" else "",
+                       "shot": "전체", "detail": f"(데모) {kind} 사진", "text_in_photo": "",
+                       "quality": "좋음", "privacy": False})
+    return {"photos": photos, "menu_names": ["크림 파스타"]}

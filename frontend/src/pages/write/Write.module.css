@@ -217,3 +217,78 @@
   height: 30px; padding: 0 10px; border: 1px solid var(--sage-point); border-radius: 6px; background: var(--white);
   font-size: 13px; display: inline-flex; align-items: center; gap: 6px; margin-top: 8px;
 }
+
+/* 사진: 글 속 사진 블록 + 아래 사진 칸 (pages/write/Photos.tsx) */
+.photoBlock { position: relative; margin: 0; padding: 6px; border-radius: 8px; border: 2px solid transparent; }
+.photoBlock:hover { box-shadow: inset 0 0 0 1px var(--line); }
+.photoRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
+.photoCell { position: relative; }
+.photoImg { display: block; width: 100%; height: auto; border-radius: 6px; }
+.photoRow .photoImg { aspect-ratio: 1; object-fit: cover; }
+.photoLoading { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 6px; background: var(--line3); }
+.photoRemove {
+  position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%; border: 0;
+  background: rgba(0, 0, 0, 0.55); color: #fff; display: flex; align-items: center; justify-content: center;
+  opacity: 0; transition: opacity 0.15s;
+}
+.photoCell:hover .photoRemove, .trayItem:hover .photoRemove, .photoRemove:focus-visible { opacity: 1; }
+.photoTools {
+  position: absolute; top: 12px; left: 12px; display: flex; gap: 4px; align-items: center;
+  opacity: 0; transition: opacity 0.15s; font-family: var(--font-ui);
+}
+.photoBlock:hover .photoTools, .photoTools:focus-within { opacity: 1; }
+.photoTools button {
+  width: 28px; height: 28px; border-radius: 6px; border: 0; background: var(--green-light); color: var(--charcoal);
+  font-size: 14px; font-weight: 700;
+}
+.photoTools button:disabled { opacity: 0.35; }
+.photoLocked {
+  width: 28px; height: 28px; border-radius: 6px; background: var(--green-light); display: flex;
+  align-items: center; justify-content: center; opacity: 0.7;
+}
+
+.tray { margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--line); font-family: var(--font-ui); text-align: left; }
+.trayHead { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px; }
+.trayHead .ghost { display: inline-flex; align-items: center; gap: 6px; }
+.trayHint { font-size: 12px; color: var(--text-sub); }
+.trayLabel { margin: 14px 0 8px; font-size: 12px; color: var(--text-sub); }
+.trayGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.trayItem { position: relative; }
+.trayPick { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 6px; overflow: hidden; }
+.trayPick .photoImg, .trayPick .photoLoading { aspect-ratio: 1; object-fit: cover; }
+.trayPick:hover { outline: 2px solid var(--charcoal); }
+.trayExcluded { opacity: 0.4; }
+.trayExcluded:hover { opacity: 1; }
+.trayError { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: #fdf1ef; font-size: 12px; line-height: 1.6; }
+.linkBtn { border: 0; background: none; padding: 0; margin-top: 4px; font-size: 12px; text-decoration: underline; color: var(--text-sub); }
+.photoFlags { position: absolute; left: 6px; bottom: 6px; display: flex; gap: 4px; pointer-events: none; }
+.photoFlags span { padding: 1px 6px; border-radius: 4px; background: rgba(160, 50, 30, 0.85); color: #fff; font-size: 11px; font-family: var(--font-ui); }
+.photoAltBtn {
+  position: absolute; right: 6px; bottom: 6px; padding: 3px 8px; border: 0; border-radius: 12px;
+  background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 12px; font-family: var(--font-ui);
+}
+.photoAlts { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; margin-top: 6px; }
+.trayCount {
+  position: absolute; right: 4px; bottom: 4px; padding: 0 6px; border-radius: 10px; background: rgba(0, 0, 0, 0.6);
+  color: #fff; font-size: 11px; pointer-events: none;
+}
+.photoAuto {
+  padding: 4px 8px; border-radius: 6px; background: var(--green-light); color: var(--charcoal); font-size: 11px;
+}
+.trayLabelRow { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 8px; }
+.trayLabelRow .trayLabel { margin: 0; }
+.trayLabelRow .linkBtn { margin-top: 0; }
+
+/* 글 완성 뒤 남은 사진 질문 (Photos.tsx PhotoQuestionCard) */
+.photoQList { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.photoQHead { margin: 0; font-size: 13px; color: var(--text-sub); }
+.photoQ { display: flex; gap: 12px; padding: 12px; border-radius: 10px; background: var(--white); border: 1px solid var(--line); }
+.photoQ[aria-busy='true'] { opacity: 0.6; }
+.photoQThumb { flex: 0 0 84px; }
+.photoQThumb .photoImg, .photoQThumb .photoLoading { aspect-ratio: 1; object-fit: cover; }
+.photoQBody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.photoQText { margin: 0; font-size: 14px; line-height: 1.6; }
+.photoQReason { margin: 0; font-size: 12px; color: var(--text-sub); }
+.photoQOptions { display: flex; flex-wrap: wrap; gap: 6px; }
+.photoQInput { display: flex; gap: 6px; align-items: center; }
+.photoQInput input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid var(--input-line); border-radius: 6px; font-size: 13px; }
