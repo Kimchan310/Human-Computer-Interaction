@@ -35,6 +35,7 @@ export const en: Record<string, string> = {
   "블로그 ID를 입력하지 않으시면 자신만의 말투로 글 작성하기가 어렵습니다. 그대로 진행하시겠습니까?": "Without your blog ID, we cannot match your personal writing style. Would you like to continue?",
   "그대로 진행하기": "Continue",
   "선택됨": "Selected",
+  "예시 문장": "Sample sentences",
   "작업 기록은 현재 탭의 세션에 연결됩니다. 세션을 종료하면 같은 블로그 ID로 다시 접근할 수 없습니다.": "Your work belongs to this tab session. After ending the session, the same blog ID cannot restore it.",
   "변경 내용은 현재 세션에만 적용됩니다": "Changes apply only to the current session",
   "내 경험을, 내 말투로": "My experiences, in my own voice",
