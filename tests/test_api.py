@@ -82,6 +82,30 @@ def test_demo_login_and_other_users_data_is_hidden():
     assert client.post("/api/sessions", json={"memo_id": memo["id"]}, headers=auth(t2)).status_code == 404
 
 
+def test_latest_saved_tone_is_used_on_each_draft(monkeypatch):
+    from server import app as module
+    import json
+
+    token = client.post('/api/auth/signup', json={
+        'email': 'tone-test@example.com', 'password': 'password1',
+        'blog_name': '말투 테스트', 'blog_url': 'https://blog.naver.com/tone_test',
+    }).json()['token']
+    headers = auth(token)
+    sid = client.post('/api/sessions', json={}, headers=headers).json()['state']['session_id']
+    client.post(f'/api/sessions/{sid}/messages', json={'message': '창가에서 고소한 커피를 마셨어요'}, headers=headers)
+    calls = []
+
+    def writer(step, system, user, schema):
+        profile = json.loads(user.split('<style_profile>\n')[1].split('\n</style_profile>')[0])
+        calls.append(profile['features']['voice']['tone'])
+        return {'title': '카페', 'blocks': [{'id': 'new', 'text': '커피가 고소했어요.'}]}
+
+    monkeypatch.setattr(module, 'complete_json', writer)
+    for tone in ['차분한 해요체', '친구에게 말하듯 반말']:
+        assert client.put('/api/profile/features', json={'voice': {'tone': tone}}, headers=headers).status_code == 200
+        assert client.post(f'/api/sessions/{sid}/draft', headers=headers).status_code == 200
+    assert calls == ['차분한 해요체', '친구에게 말하듯 반말']
+
 def test_edit_request_changes_article_and_reasks_question():
     token = client.post("/api/auth/demo").json()["token"]
     sid = client.post("/api/sessions", json={}, headers=auth(token)).json()["state"]["session_id"]

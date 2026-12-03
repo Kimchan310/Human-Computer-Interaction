@@ -85,3 +85,38 @@ def test_compute_metrics_percentages():
     m = compute_metrics(s, fake)
     assert (m.coverage, m.distinctiveness) == (50, 33)
     assert m.missing == ["가격/가성비"] and m.text_hash == s.article.text_hash()
+
+
+def test_draft_and_final_receive_style_as_data_without_extra_calls():
+    from server.draft_writer import write_draft
+    from server.state import Message
+
+    state = SessionState(conversation=[
+        Message(role="user", content="창가에 앉았고 커피가 고소했음"),
+        Message(role="user", content="이건 글에 넣지 말아주세요", include=False),
+    ])
+    profile = {"features": {"tone": "친근한 해요체", "sentence_endings": ["더라구요"],
+                             "formatting": "짧은 문단"},
+               "examples": [{"excerpt": "과거 부산 여행의 예시", "title": "과거 글"}]}
+    for final in (False, True):
+        calls = []
+
+        def capture(step, system, user, schema):
+            calls.append(step)
+            assert step == ("draft_final" if final else "draft")
+            assert "친근한 해요체" in user and "더라구요" in user
+            assert "과거 부산 여행의 예시" in user
+            assert "친근한 해요체" not in system
+            assert "창가에 앉았고 커피가 고소했음" in user
+            assert "이건 글에 넣지 말아주세요" not in user
+            assert "저장된 문체 프로필" in system
+            return {"title": "카페", "blocks": []}
+
+        write_draft(state, profile, capture, final=final)
+        assert len(calls) == 1
+
+
+def test_missing_style_profile_has_fallback():
+    from server.draft_writer import style_section
+    assert "해요체" in style_section(None)
+    assert "해요체" in style_section({"features": {}})

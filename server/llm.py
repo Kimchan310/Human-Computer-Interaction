@@ -56,6 +56,9 @@ ROUTES = {
     "step1_query": "fast",
     "step3_aspects": "fast",
     "metrics": "fast",
+    "analysis_experience": "fast",
+    "analysis_summary": "writer",
+
     "edit_intent": "fast",
     "step4_tail_question": "writer",
     "step5_followup": "writer",
@@ -180,7 +183,14 @@ def _request(tier: Tier, step: str, messages: list, schema: dict, strict: bool) 
                                      "json_schema": {"name": step, "schema": schema, "strict": True}}
     else:
         kwargs["response_format"] = {"type": "json_object"}
-    resp = _client(tier).chat.completions.create(**kwargs)
+    client = _client(tier)
+    if step in ("analysis_experience", "analysis_summary"):
+        # 모델이 temperature를 지원하는 경우에만 명시적으로 설정한다.
+        temperature = _env("ANALYSIS_TEMPERATURE")
+        if temperature is not None:
+            kwargs["temperature"] = float(temperature)
+        client = client.with_options(timeout=45.0, max_retries=0)
+    resp = client.chat.completions.create(**kwargs)
     choice = resp.choices[0]
     if getattr(choice.message, "refusal", None):
         raise LLMError(f"{step}: 모델이 응답을 거절했습니다 ({choice.message.refusal})")

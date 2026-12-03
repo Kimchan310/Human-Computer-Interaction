@@ -1,13 +1,13 @@
 /**
  * 3-1 작성 완료 (/posts/:id, SPEC 5-6, 시안 write-3-1-done.html).
- * 나만의 이야기·사진 요약은 API가 없어서 꺼 두고(doneSummary), 비슷한 글에 많던 주제 중 빠진 것만 지표로 보여 준다.
+ * 완성 글의 한 문장 분석을 저장/내보내기와 독립적으로 표시한다.
  */
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { computeMetrics, continueSession, getSession, writeDraft } from '../../api/sessions';
+import { continueSession, getSession, writeDraft } from '../../api/sessions';
 import type { SessionState } from '../../api/types';
 import { FeatureBlock } from '../../components/Feature';
-import { isOn } from '../../features';
+import { FinalAnalysis } from '../../components/FinalAnalysis';
 import { useAuth } from '../../lib/auth';
 import { ExportPanel } from '../../components/export/ExportPanel';
 import { buildExport, type PhotoPlacement } from '../../lib/naverExport';
@@ -39,11 +39,7 @@ export function DonePage() {
           s = (await writeDraft(id)).state;
           if (alive) setState(s);
         }
-        if (isOn('doneMissingTopics') && s.article.blocks.length > 0 && (!s.metrics || s.metrics_stale)) {
-          setWorking(t('비슷한 글과 비교하는 중…'));
-          s = (await computeMetrics(id)).state;
-          if (alive) setState(s);
-        }
+
       } catch (e) {
         if (alive) setError(e instanceof Error ? e.message : t('글을 불러오지 못했어요.'));
       } finally {
@@ -84,7 +80,6 @@ export function DonePage() {
   if (!state) return <main className={styles.center}>{t('글을 불러오는 중…')}</main>;
 
   const a = state.article;
-  const missing = state.metrics?.missing.map((m) => m.split('/').pop()).filter(Boolean) ?? [];
 
   return (
     <main className={styles.main}>
@@ -114,15 +109,7 @@ export function DonePage() {
           <h2 className={styles.panelTitle}>{t('글이 완성됐어요')}</h2>
           {working && <p className={styles.working}>{working}</p>}
 
-          {/* 나만의 이야기 목록: 문장별 판정이 응답에 없어서 꺼 둔다 (myStory, doneSummary) */}
-          <span className={styles.panelLabel}>{t('나만의 이야기')}</span>
-          <FeatureBlock name="myStory" className={styles.off} />
-
-          {isOn('doneMissingTopics') && missing.length > 0 && (
-            <p className={styles.missing}>
-              {t('비슷한 글에 많던')} <b>{missing.slice(0, 3).join(', ')}</b>{t('은(는) 이 글에 없어요. 필요하면 더 쓰러 가서 채울 수 있어요.')}
-            </p>
-          )}
+          {!working && !state.needs_final && <FinalAnalysis id={id} article={a} />}
 
           <div className={styles.photos}>
             <span className={styles.panelLabel}>{t('사진')}</span>

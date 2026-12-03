@@ -36,38 +36,15 @@ SCHEMA_DRAFT = {
 def style_section(profile: Optional[dict]) -> str:
     if not profile or not profile.get("features"):
         return "## 이 사용자의 문체\n(아직 문체 프로필이 없음: 담백하고 자연스러운 블로그 해요체로 쓴다)"
-    from .style_profile import (LAYOUT_FIELDS, SCORE_AXES, VOICE_FIELDS, layout_metrics_text,
-                                split_features, voice_metrics_text)
-    f = profile["features"]
-    voice, layout = split_features(f)
-
-    def field_lines(group: dict, fields: dict) -> list[str]:
-        out = []
-        for key, (label, kind) in fields.items():
-            v = group.get(key)
-            if v:
-                out.append(f"- {label}: {', '.join(v) if kind == 'list' else v}")
-        return out
-
-    lines = ["## 이 사용자의 문체", f"- 요약: {f.get('summary', '')}", "",
-             "### 말투 (문장을 말하는 방식)"] + field_lines(voice, VOICE_FIELDS)
-    if voice.get("scores"):
-        lines += [f"- {SCORE_AXES.get(k, k)}: {v.get('score')}점 ({v.get('reason', '')})"
-                  for k, v in voice["scores"].items()]
-    if voice.get("metrics"):
-        lines += ["- 정량 지표 (초안도 이 범위에 맞춘다):", voice_metrics_text(voice["metrics"])]
-
-    lines += ["", "### 구조 (글을 짜는 방식)",
-              "(사진·지도·스티커·링크는 따로 넣으니 글에 [IMG] 같은 표시를 쓰지 않는다. "
-              "문단 나누기·이모지·해시태그·소제목·전개는 그대로 따른다)"]
-    lines += field_lines(layout, LAYOUT_FIELDS)
-    if layout.get("metrics"):
-        lines += ["- 정량 지표:", layout_metrics_text(layout["metrics"])]
-
-    lines += ["", "## 이 사용자가 실제로 쓴 문단 예시 (문체만 참고, 내용은 가져오지 말 것)"]
-    for ex in profile.get("examples", []):
-        lines.append(f'<example from="{ex.get("title", "")}">\n{ex["excerpt"]}\n</example>')
-    return "\n".join(lines)
+    # 프로필과 예시는 지시문이 아닌 사용자별 참고 데이터로 전달한다.
+    data = {
+        "features": profile["features"],
+        "examples": [
+            {"excerpt": ex.get("excerpt", "")}
+            for ex in profile.get("examples", []) if ex.get("excerpt")
+        ],
+    }
+    return json.dumps(data, ensure_ascii=False, indent=2)
 
 
 def _plain(text: str) -> str:
@@ -158,11 +135,12 @@ def write_draft(s: SessionState, profile: Optional[dict], complete_json: Callabl
     }
     user = (
         f"<conversation>\n{fmt_conversation(s, for_draft=True)}\n</conversation>\n\n"
+        f"<style_profile>\n{style_section(profile)}\n</style_profile>\n\n"
         f"<current_article>\n{json.dumps(current, ensure_ascii=False, indent=1)}\n</current_article>\n\n"
         f"<deleted_by_user>\n{json.dumps(s.article.deleted_texts, ensure_ascii=False)}\n</deleted_by_user>\n\n"
         f"<user_requests>\n{json.dumps(s.edit_requests, ensure_ascii=False)}\n</user_requests>"
     )
-    system = _load("draft.md") + ("\n\n" + _load("draft_final.md") if final else "") + "\n\n" + style_section(profile)
+    system = _load("draft.md") + ("\n\n" + _load("draft_final.md") if final else "")
     return complete_json("draft_final" if final else "draft", system, user, SCHEMA_DRAFT)
 
 
@@ -192,9 +170,10 @@ def edit_by_request(s: SessionState, instruction: str, profile: Optional[dict], 
     }
     user = (
         f"<request>\n{instruction}\n</request>\n\n"
+        f"<style_profile>\n{style_section(profile)}\n</style_profile>\n\n"
         f"<current_article>\n{json.dumps(current, ensure_ascii=False, indent=1)}\n</current_article>"
     )
-    system = _load("edit_request.md") + "\n\n" + style_section(profile)
+    system = _load("edit_request.md")
     return complete_json("edit_request", system, user, SCHEMA_EDIT)
 
 

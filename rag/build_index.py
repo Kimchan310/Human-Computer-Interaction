@@ -37,7 +37,8 @@ def main():
             continue
         seen.add(doc_id)
         docs.append({"doc_id": doc_id, "title": p.get("title", ""),
-                     "url": p.get("url", ""), "body": p.get("body", "")})
+                     "url": p.get("url", ""), "body": p.get("body", ""),
+                     "article_type": p.get("article_type") or p.get("post_type")})
 
     embedder = Embedder()
     vecs = []
