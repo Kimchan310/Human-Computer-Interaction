@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>사이드바</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<nav aria-label="주요 메뉴" style="width: {{w}}; min-height: 100%; height: 100%; box-sizing: border-box; padding: 18px 12px; display: flex; flex-direction: column; gap: 6px; background: #FFFFFF; border-right: 1px solid #EEF1F4; overflow: hidden; white-space: nowrap; transition: width .35s cubic-bezier(.2,.7,.2,1); font-family: 'Noto Sans KR', system-ui, sans-serif; color: #191F28; letter-spacing: -0.02em">
+  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 48px; margin-bottom: 12px">
+    <sc-if value="{{open}}" hint-placeholder-val="{{ false }}">
+      <span style="padding-left: 10px; font-size: 22px; font-weight: 700; letter-spacing: -0.04em">blow</span>
+    </sc-if>
+    <button type="button" onClick="{{toggle}}" aria-label="{{toggleLabel}}" aria-expanded="{{open}}" style="flex: 0 0 48px; width: 48px; height: 48px; border: 0; border-radius: 14px; background: #F2F4F6; color: #4E5968; cursor: pointer; display: flex; align-items: center; justify-content: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M9.5 4v16"/></svg>
+    </button>
+  </div>
+  <sc-for list="{{items}}" as="it" hint-placeholder-count="5">
+    <a href="{{it.href}}" title="{{it.label}}" aria-label="{{it.label}}" aria-current="{{it.current}}" style="display: flex; align-items: center; gap: 14px; height: 48px; padding: 0 13px; border-radius: 14px; text-decoration: none; background: {{it.bg}}; color: {{it.fg}}; font-size: 15px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: 0 0 22px"><path d="{{it.icon}}"/></svg>
+      <sc-if value="{{open}}" hint-placeholder-val="{{ false }}"><span>{{it.label}}</span></sc-if>
+    </a>
+  </sc-for>
+  <sc-if value="{{open}}" hint-placeholder-val="{{ false }}">
+    <div style="margin-top: 22px; padding: 0 6px; display: flex; flex-direction: column; gap: 4px">
+      <span style="padding: 0 8px 6px; font-size: 12px; font-weight: 600; color: #6B7684">쓰다 만 글</span>
+      <sc-for list="{{drafts}}" as="d" hint-placeholder-count="3">
+        <a href="Write.dc.html" style="display: block; padding: 9px 8px; border-radius: 10px; text-decoration: none; color: #333D4B; font-size: 14px; overflow: hidden; text-overflow: ellipsis">{{d}}</a>
+      </sc-for>
+    </div>
+  </sc-if>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"active":{"editor":"enum","options":["home","profile","memo","write","insight"],"default":"home"},"startOpen":{"editor":"boolean","default":false},"$preview":{"width":240,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { open: props.startOpen ?? false }; }
+  renderVals() {
+    const open = this.state.open;
+    const active = this.props.active ?? 'home';
+    const defs = [
+      ['home', '홈', 'Home.dc.html', 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z'],
+      ['profile', '프로필', '#profile', 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6'],
+      ['memo', '메모', 'Memo.dc.html', 'M5 3h14a1 1 0 0 1 1 1v11l-6 6H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 21v-5a1 1 0 0 1 1-1h5M8 8h8M8 12h5'],
+      ['write', '글쓰기', 'Write.dc.html', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4zM13 21h8'],
+      ['insight', '분석', 'Home.dc.html#insight', 'M4 20V10M10 20V4M16 20v-7M22 20H2']
+    ];
+    return {
+      open: open,
+      w: open ? '240px' : '72px',
+      toggleLabel: open ? '메뉴 접기' : '메뉴 펼치기',
+      toggle: () => this.setState({ open: !open }),
+      items: defs.map(([id, label, href, icon]) => ({
+        label: label, href: href, icon: icon,
+        current: id === active ? 'page' : 'false',
+        bg: id === active ? '#191F28' : 'transparent',
+        fg: id === active ? '#FFFFFF' : '#4E5968'
+      })),
+      drafts: ['[쓰다 만 글 제목 1]', '[쓰다 만 글 제목 2]', '[쓰다 만 글 제목 3]']
+    };
+  }
+}
+</script>
+</body>
+</html>

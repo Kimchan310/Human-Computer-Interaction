@@ -1,89 +1,60 @@
-/* 경험 메모 (SPEC 6장). 값은 design/screens/memo.html, memo-keyword-selected.html, memo-editing.html 그대로 */
-.main {
-  flex: 1; min-height: 0; width: 100%; max-width: 1200px; margin: 0 auto; padding: 20px 32px 24px;
-  display: flex; flex-direction: column; gap: 14px;
-}
+/* 메모지 보드: 테이프 붙인 메모지 3열. 색은 global.css의 --note, --note-alt, --tape */
+.board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 24px; padding-top: 18px; }
 
-/* 메모 입력 바 */
-.form { margin: 0; background: var(--white); border-radius: 10px; padding: 10px 10px 10px 18px; display: flex; align-items: center; gap: 12px; }
-.formLabel { flex-shrink: 0; font-size: 15px; font-weight: 800; }
-.input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid #d3dbc9; border-radius: 8px; font-size: 14px; }
-.save { flex-shrink: 0; height: 40px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--charcoal); color: var(--white); font-size: 14px; font-weight: 700; cursor: pointer; }
-.save:disabled { opacity: 0.4; cursor: not-allowed; }
-.error { margin: -6px 0 0; font-size: 13px; color: var(--error); }
-
-/* 글감 지도 */
-.mapCard { flex: 1; min-height: 240px; background: var(--white); border-radius: 10px; padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; }
-.mapHead { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
-.mapHead h1 { margin: 0; font-size: 18px; font-weight: 800; }
-.mapHead p { margin: 4px 0 0; font-size: 14px; color: #3f4639; }
-.mapHead .total { margin: 0; white-space: nowrap; }
-.total b { font-size: 20px; font-weight: 800; color: var(--charcoal); margin: 0 1px; }
-.map { position: relative; flex: 1; min-height: 0; border-radius: 8px; background: var(--white); overflow: hidden; }
-.lines { position: absolute; inset: 0; width: 100%; height: 100%; }
-.lineCat { fill: none; stroke: #2e322b; stroke-width: 1.4; stroke-opacity: 0.35; stroke-linecap: round; }
-.lineWord { fill: none; stroke: #2e322b; stroke-width: 1; stroke-opacity: 0.18; stroke-linecap: round; }
-.center {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); height: 40px; padding: 0 20px; border-radius: 20px;
-  background: var(--charcoal); color: var(--white); font-size: 16px; font-weight: 800; display: flex; align-items: center; justify-content: center; white-space: nowrap;
-}
-.cat {
-  position: absolute; transform: translate(-50%, -50%); height: 32px; padding: 0 14px; border-radius: 16px; box-sizing: border-box;
-  background: var(--white); border: 1.5px solid #2e322b; color: var(--charcoal); font-size: 14px; font-weight: 800;
-  display: flex; align-items: center; justify-content: center; white-space: nowrap;
-}
-.node { position: absolute; width: 0; height: 0; }
-.word {
-  position: absolute; top: 0; transform: translateY(-50%); display: flex; align-items: baseline; gap: 4px; border: 0; border-radius: 6px;
-  background: transparent; color: var(--charcoal); padding: 3px 8px; white-space: nowrap; cursor: pointer; transition: background 0.15s;
-}
-.word span { font-size: 11px; font-weight: 500; color: #8a9183; }
-.word:hover { background: #eef1e8; }
-.wordOn { composes: word; background: var(--charcoal); color: var(--white); }
-.wordOn span { color: #c9cfc0; }
-.wordOn:hover { background: var(--charcoal); }
-.mapEmpty { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); margin: 0; font-size: 14px; color: #3f4639; white-space: nowrap; }
-
-/* 최근 메모 (흰 박스 없이 세이지 배경 위에) */
-.recent { padding: 2px 2px 0; display: flex; flex-direction: column; gap: 6px; }
-.recentHead { display: flex; align-items: center; gap: 10px; }
-.recentHead h2 { margin: 0; font-size: 15px; font-weight: 800; }
-.recentHead h2 span { font-weight: 400; color: #6b7066; }
-.all { height: 26px; padding: 0 10px; border: 1px solid #d3dbc9; border-radius: 13px; background: var(--white); font-size: 12px; color: #3f4639; cursor: pointer; }
-.pager { display: flex; align-items: center; gap: 16px; }
-.arrow {
-  width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; border: 1px solid #c9d3b4; background: var(--white);
-  display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--charcoal); box-shadow: 0 2px 6px rgba(46, 50, 43, 0.08);
-}
-.arrow:disabled { opacity: 0.35; cursor: default; }
-.arrowLeft { transform: rotate(90deg); }
-.arrowRight { transform: rotate(-90deg); }
-.notes { flex: 1; min-width: 0; display: flex; gap: 18px; padding: 14px 4px 8px; overflow: hidden; }
-
-/* 메모지 */
 .note {
-  flex: 0 0 calc((100% - 54px) / 4); position: relative; padding: 18px 14px 12px; box-sizing: border-box; min-height: 128px; min-width: 0;
-  box-shadow: 0 1px 2px rgba(46, 50, 43, 0.08), 0 8px 14px -8px rgba(46, 50, 43, 0.28); display: flex; flex-direction: column; gap: 4px;
+  position: relative; display: flex; flex-direction: column; gap: 14px; min-height: 140px; padding: 26px 22px 18px;
+  background: var(--note); box-shadow: 0 6px 16px rgba(60, 64, 40, 0.08), 0 1px 2px rgba(60, 64, 40, 0.06);
+  transition: transform 0.2s, box-shadow 0.2s;
 }
-.tape { position: absolute; top: -8px; left: 50%; width: 56px; height: 17px; margin-left: -28px; background: rgba(176, 140, 96, 0.55); }
-.noteTop { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #8a8676; }
-.noteEdit { border: 0; background: none; padding: 0 2px; font-size: 11px; color: #6b6754; cursor: pointer; }
-.noteText {
-  font-family: 'Nanum Pen Script', cursive; font-size: 21px; line-height: 1.18; color: var(--charcoal); word-break: keep-all;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+.noteAlt { background: var(--note-alt); }
+/* 살짝씩 다르게 기울인다 */
+.tilt0 { transform: rotate(-0.6deg); }
+.tilt1 { transform: rotate(0.5deg); }
+.tilt2 { transform: rotate(-0.3deg); }
+.tilt3 { transform: rotate(0.7deg); }
+.note:hover { transform: rotate(0deg) translateY(-2px); box-shadow: 0 12px 26px rgba(60, 64, 40, 0.12), 0 1px 2px rgba(60, 64, 40, 0.06); }
+.noteEditing, .noteEditing:hover { transform: none; }
+
+/* 왼쪽 위 테이프 */
+.tape { position: absolute; top: -9px; left: 12px; width: 48px; height: 18px; background: var(--tape); opacity: 0.95; }
+.tape0 { transform: rotate(-3deg); }
+.tape1 { transform: rotate(2deg); }
+.tape2 { transform: rotate(4deg); left: 16px; }
+
+.noteHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.date { font-size: 12px; color: var(--muted); }
+.editBtn { border: 0; background: none; padding: 2px 4px; border-radius: 6px; font-size: 12px; color: var(--muted); }
+.editBtn:hover { color: var(--ink); background: rgba(0, 0, 0, 0.04); }
+.text { flex: 1; margin: 0; font-size: 15px; line-height: 1.7; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
+.noteFoot { display: flex; align-items: center; min-height: 22px; }
+.toPost { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--ink); }
+.toPost:hover { text-decoration: underline; text-underline-offset: 3px; }
+.used { font-size: 13px; color: var(--muted); }
+a.used:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* 수정 중 */
+.edit { display: flex; flex-direction: column; gap: 10px; }
+.editArea {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--line-input); border-radius: 10px; background: var(--bg);
+  font: inherit; font-size: 15px; line-height: 1.6; color: var(--ink); resize: vertical;
 }
-.noteTags { font-family: 'Nanum Pen Script', cursive; font-size: 17px; color: #6b7a5c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.noteLink { font-size: 12px; font-weight: 700; color: var(--charcoal); margin-top: auto; padding-top: 4px; }
-.noteLinkWrap { margin-top: auto; padding-top: 4px; align-self: flex-start; }
-.noteLinkWrap .noteLink { margin-top: 0; padding-top: 0; }
-.noteUsed { margin-top: auto; padding-top: 4px; font-size: 11px; color: #6b6754; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.noteInput {
-  width: 100%; box-sizing: border-box; border: 1px solid #d9d4c0; border-radius: 4px; background: var(--white); padding: 6px 8px;
-  font-family: 'Nanum Pen Script', cursive; font-size: 20px; line-height: 1.15; color: var(--charcoal); resize: none;
-}
-.noteButtons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
-.noteCancel { height: 26px; padding: 0 10px; border: 1px solid #d9d4c0; border-radius: 6px; background: var(--white); font-size: 12px; cursor: pointer; }
-.noteSave { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--charcoal); color: var(--white); font-size: 12px; font-weight: 700; cursor: pointer; }
-.noteSave:disabled { opacity: 0.4; cursor: not-allowed; }
-/* 지우기: 시안에 없는 버튼이라 눈에 덜 띄게 왼쪽 끝에 글자만 */
-.noteDelete { margin-right: auto; height: 26px; padding: 0 4px; border: 0; background: none; font-size: 12px; color: var(--error); cursor: pointer; }
+.editArea:focus { outline: none; border-color: var(--green-focus); box-shadow: var(--ring); }
+.editBtns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.askDelete { font-size: 13px; color: var(--danger); }
+.spacer { flex: 1; }
+
+/* 메모가 없을 때 미리보기: 흐린 빈 메모지 */
+.preview { display: flex; flex-direction: column; gap: 6px; }
+.previewText { margin: 0; font-size: 14px; color: var(--muted); }
+.ghost { opacity: 0.75; pointer-events: none; }
+.ghostDate { display: block; width: 36px; height: 8px; border-radius: 4px; background: rgba(60, 64, 40, 0.1); }
+.ghostLine { display: block; width: 80%; height: 10px; border-radius: 5px; background: rgba(60, 64, 40, 0.1); }
+.ghostLineShort { composes: ghostLine; width: 55%; }
+.ghostFoot { display: block; width: 42%; height: 9px; margin-top: 18px; border-radius: 5px; background: rgba(60, 64, 40, 0.14); }
+
+@media (max-width: 1000px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .board { grid-template-columns: 1fr; } }
+
+/* 방금 저장한 메모: 초록빛으로 시작해 제 색으로 돌아온다 */
+.noteFresh { animation: noteFresh 1.6s ease-out; }
+@keyframes noteFresh { from { background: var(--green-soft); } }

@@ -1,8 +1,8 @@
 /**
  * 글 속 사진 블록 + 아래 사진 칸(아직 안 넣은 사진 · 뺀 사진).
- * 사진을 넣거나 옮기면 그 블록은 잠긴다 → 맛보가 다시 옮기지 않는다.
+ * 사진을 넣거나 옮기면 그 블록은 잠긴다 → Bloex가 다시 옮기지 않는다.
  */
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { BackendBlock, Photo, PhotoQuestion } from '../../api/types';
 import { Icon } from '../../components/Icon';
 import { usePhotoUrl } from '../../lib/photoUrl';
@@ -97,11 +97,11 @@ export function PhotoBlock({ block, photos, first, last, flash, onMove, onRemove
       )}
       <div className={styles.photoTools}>
         {block.locked ? (
-          <span className={styles.photoLocked} title={t('직접 넣거나 옮긴 사진은 맛보가 옮기지 않아요')}>
+          <span className={styles.photoLocked} title={t('직접 넣거나 옮긴 사진은 Bloex가 옮기지 않아요')}>
             <Icon name="lock" size={12} strokeWidth={2.2} />
           </span>
         ) : (
-          block.auto && <span className={styles.photoAuto}>{t('맛보가 넣음')}</span>
+          block.auto && <span className={styles.photoAuto}>{t('Bloex가 넣음')}</span>
         )}
         <button type="button" disabled={first} aria-label={t('사진 위로 옮기기')} title={t('위로')} onClick={() => onMove(-1)}>
           ↑
@@ -130,35 +130,16 @@ type TrayProps = {
 };
 
 /** 글 아래 사진 칸: 누르면 글에 넣는다. 뺀 사진은 흐리게, 누르면 다시 넣는다. */
+/** 글 아래 사진 칸: 아직 글에 없는 사진과 뺀 사진. 사진 개수·[사진 올리기]는 빼고, 올리기는 대화창 카메라 버튼으로 한다. */
 export function PhotoTray(p: TrayProps) {
-  const input = useRef<HTMLInputElement>(null);
   // 비슷한 사진 묶음은 대표 사진(active)만 보여 주고, 나머지 컷은 [+N]으로 센다
   const unplaced = p.photos.filter((x) => !p.placedIds.has(x.id) && x.status === 'active');
   const excluded = p.photos.filter((x) => !p.placedIds.has(x.id) && x.status === 'excluded');
+  if (!p.analyzing && p.errors.length === 0 && unplaced.length === 0 && excluded.length === 0) return null;
 
   return (
     <section className={styles.tray} aria-label={t('사진')}>
-      <div className={styles.trayHead}>
-        <span>
-          {t('사진')} <b>{p.photos.length}</b>
-          {p.photos.length > 0 && <span className={styles.trayHint}> · {p.insertHint}</span>}
-          {p.analyzing && <span className={styles.trayHint}> · {t('사진 살펴보는 중…')}</span>}
-        </span>
-        <button type="button" className={styles.ghost} disabled={p.uploading} onClick={() => input.current?.click()}>
-          <Icon name="camera" size={14} /> {p.uploading ? t('올리는 중…') : t('사진 올리기')}
-        </button>
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onChange={(e) => {
-            p.onUpload(Array.from(e.target.files ?? []));
-            e.target.value = '';
-          }}
-        />
-      </div>
+      {p.analyzing && <p className={styles.trayLabel}>{t('사진 살펴보는 중…')}</p>}
       {p.errors.length > 0 && (
         <div className={styles.trayError} role="alert">
           {p.errors.map((e) => (
@@ -172,10 +153,12 @@ export function PhotoTray(p: TrayProps) {
       {unplaced.length > 0 && (
         <>
           <div className={styles.trayLabelRow}>
-            <span className={styles.trayLabel}>{t('아직 글에 없는 사진')}</span>
+            <span className={styles.trayLabel}>
+              {t('아직 글에 없는 사진')} <span className={styles.trayHint}>· {p.insertHint}</span>
+            </span>
             {unplaced.some((x) => x.caption) && (
               <button type="button" className={styles.linkBtn} disabled={p.placing} onClick={p.onPlaceAll}>
-                {p.placing ? t('자리 찾는 중…') : t('맛보가 자리 찾아 넣기')}
+                {p.placing ? t('자리 찾는 중…') : t('Bloex가 자리 찾아 넣기')}
               </button>
             )}
           </div>
@@ -201,7 +184,7 @@ export function PhotoTray(p: TrayProps) {
       )}
       {excluded.length > 0 && (
         <>
-          <div className={styles.trayLabel}>{t('뺀 사진 · 맛보가 다시 쓰지 않아요')}</div>
+          <div className={styles.trayLabel}>{t('뺀 사진 · Bloex가 다시 쓰지 않아요')}</div>
           <div className={styles.trayGrid}>
             {excluded.map((x) => (
               <div key={x.id} className={[styles.trayItem, styles.trayExcluded].join(' ')}>

@@ -1,8 +1,6 @@
-/** 오른쪽 칸: 맛보 대화창 (SPEC 5-1 "오른쪽 칸") */
+/** 오른쪽 칸: Bloex 대화창 (SPEC 5-1 "오른쪽 칸", 모양은 design/blow/Write.dc.html) */
 import { useEffect, useRef } from 'react';
-import { topicNames } from '../../api/convert';
 import { Feature } from '../../components/Feature';
-import { Icon } from '../../components/Icon';
 import { ChatItem, type Handlers } from './ChatItems';
 import { Composer, type Quote } from './Composer';
 import { PhotoQuestionCard } from './Photos';
@@ -13,7 +11,6 @@ import { t } from '../../i18n';
 type Props = {
   ws: WriteSession;
   width: number;
-  sessionKey: string;
   quote: Quote | null;
   onClearQuote: () => void;
   onUnlockQuote: () => void;
@@ -22,7 +19,7 @@ type Props = {
   startPlaceholder?: string;
 };
 
-export function ChatPane({ ws, width, sessionKey, quote, onClearQuote, onUnlockQuote, onSend, renderStarter, startPlaceholder }: Props) {
+export function ChatPane({ ws, width, quote, onClearQuote, onUnlockQuote, onSend, renderStarter, startPlaceholder }: Props) {
   const state = ws.state!;
   const paused = state.finished;
   const logRef = useRef<HTMLDivElement>(null);
@@ -34,13 +31,16 @@ export function ChatPane({ ws, width, sessionKey, quote, onClearQuote, onUnlockQ
   }, [ws.timeline.length, ws.failure, ws.pending?.slow, ws.pending?.current]);
 
   return (
-    <section aria-label={t('맛보')} className={styles.chat} style={{ flex: `0 0 ${width}px` }}>
+    <section aria-label={t('Bloex 대화')} className={styles.chat} style={{ flex: `0 0 ${width}px` }}>
       <div className={styles.chatHead}>
         <div className={styles.chatHeadLeft}>
+          <span aria-hidden="true" className={styles.avatar}>
+            B
+          </span>
           <span className={styles.chatName}>
-            <strong>{t('맛보')}</strong>
+            <strong>Bloex</strong>
             {paused ? (
-              <span className={styles.status}>
+              <span className={styles.statusPaused}>
                 {state.finish_reason === 'complete' ? t('글 완성') : t('질문 멈춤 · 부탁만 들어요')}
               </span>
             ) : (
@@ -50,30 +50,15 @@ export function ChatPane({ ws, width, sessionKey, quote, onClearQuote, onUnlockQ
               </span>
             )}
           </span>
-          {/* 글 종류는 백엔드가 정하지 않아서 "정해지기 전" 모양으로 둔다 (postType 꺼짐) */}
-          <Feature name="postType">
-            <span className={styles.typeChip}>{t('글 종류 · 이야기를 들으면 정해져요')}</span>
-          </Feature>
         </div>
-        <Feature name="pauseQuestions">
-          {paused ? (
+        {/* [질문 멈추기]는 뺐다. 질문이 끝난 뒤(글 완성 · 질문 다 함)에만 [질문 다시 받기]를 보여 준다 */}
+        {paused && (
+          <Feature name="pauseQuestions">
             <button type="button" className={styles.pill} disabled={ws.busy} onClick={() => void ws.resume()}>
-              <Icon name="play" size={14} />
               {t('질문 다시 받기')}
             </button>
-          ) : (
-            <button
-              type="button"
-              className={styles.pill}
-              title={t('맛보가 먼저 묻지 않아요')}
-              disabled={ws.busy}
-              onClick={() => void ws.pause()}
-            >
-              <Icon name="pause" size={14} />
-              {t('질문 멈추기')}
-            </button>
-          )}
-        </Feature>
+          </Feature>
+        )}
       </div>
 
       <div role="log" ref={logRef} className={styles.log}>
@@ -99,7 +84,7 @@ export function ChatPane({ ws, width, sessionKey, quote, onClearQuote, onUnlockQ
         {ws.failure && (
           <div className={styles.failure} role="alert">
             <span>{ws.failure.message}</span>
-            <button type="button" className={styles.mini} onClick={ws.failure.retry}>
+            <button type="button" className={styles.linkBtn} onClick={ws.failure.retry}>
               {t('다시 보내기')}
             </button>
           </div>
@@ -107,7 +92,6 @@ export function ChatPane({ ws, width, sessionKey, quote, onClearQuote, onUnlockQ
       </div>
 
       <Composer
-        sessionKey={sessionKey}
         value={ws.input}
         onChange={ws.setInput}
         onSend={onSend}
@@ -116,7 +100,6 @@ export function ChatPane({ ws, width, sessionKey, quote, onClearQuote, onUnlockQ
         quote={quote}
         onClearQuote={onClearQuote}
         onUnlockQuote={onUnlockQuote}
-        topics={topicNames(state.aspect_map)}
         startPlaceholder={startPlaceholder}
         onPickPhotos={(files) => void ws.uploadPhotos(files)}
         uploading={ws.uploading}

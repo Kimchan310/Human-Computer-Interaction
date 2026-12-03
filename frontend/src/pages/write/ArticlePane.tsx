@@ -1,10 +1,10 @@
-/** 왼쪽 칸: 실제 네이버 블로그 글처럼 보이는 글 미리보기 + 하단 바 (SPEC 5-1) */
-import { useState } from 'react';
+/** 왼쪽 칸: 글 미리보기 + 하단 바 (SPEC 5-1, 모양은 design/blow/Write.dc.html) */
+import { useEffect, useRef, useState } from 'react';
 import { materialLevel, PROGRESS_STEPS, progressSteps } from '../../api/convert';
 import { isImageBlock, type BackendArticle, type Photo } from '../../api/types';
-import { Feature } from '../../components/Feature';
 import { Icon } from '../../components/Icon';
 import { isOn } from '../../features';
+import ui from '../../components/ui.module.css';
 import { PhotoBlock, PhotoTray } from './Photos';
 import styles from './Write.module.css';
 import { t } from '../../i18n';
@@ -21,6 +21,7 @@ type Props = {
   busy: boolean;
   onToggleLock: (id: string) => void;
   onAddParagraph: (text: string) => void;
+  onTitle: (title: string) => void;
   onDone: () => void;
   photos: Photo[];
   uploading: boolean;
@@ -58,25 +59,12 @@ export function ArticlePane(p: Props) {
     <section aria-label={t('나의 글')} className={styles.left}>
       <div className={styles.paper}>
         <div className={styles.column}>
-          <h1 className={article.title ? styles.title : styles.titleEmpty}>{article.title || t('제목은 대화를 시작하면 생겨요')}</h1>
+          <TitleField value={article.title} onSave={p.onTitle} />
           <div className={styles.byline}>
             <span className={styles.author}>
-              <span className={styles.authorDot} />
-              <span>
-                <b>{p.blogName}</b> · {empty ? t('새 글') : t('작성 중')}
-              </span>
+              {p.blogName} · {empty ? t('새 글') : t('작성 중')}
             </span>
-            {!empty && (
-              <Feature name="myStory">
-                <button type="button" className={styles.mineBtn} aria-expanded="false">
-                  <span aria-hidden="true" className={styles.mineSwatch} />
-                  {t('나만의 이야기')}
-                  <Icon name="chevron" size={12} strokeWidth={2.4} />
-                </button>
-              </Feature>
-            )}
           </div>
-          <div className={styles.rule} />
 
           {empty ? (
             <div className={styles.emptyBody}>
@@ -125,7 +113,7 @@ export function ArticlePane(p: Props) {
                       <button
                         type="button"
                         className={b.locked ? styles.lockBtnOn : styles.lockBtn}
-                        title={b.locked ? t('잠근 문단 · 누르면 풀려요') : t('잠그면 맛보가 이 문단을 바꾸지 않아요')}
+                        title={b.locked ? t('잠근 문단 · 누르면 풀려요') : t('잠그면 Bloex가 이 문단을 바꾸지 않아요')}
                         aria-label={b.locked ? t('잠금 풀기') : t('문단 잠그기')}
                         aria-pressed={b.locked}
                         onClick={(e) => {
@@ -133,10 +121,10 @@ export function ArticlePane(p: Props) {
                           p.onToggleLock(b.id);
                         }}
                       >
-                        <Icon name="lock" size={15} strokeWidth={2.2} />
+                        <Icon name={b.locked ? 'lock' : 'unlock'} size={14} strokeWidth={2} />
                       </button>
                     )}
-                    {b.text}
+                    <p className={styles.paraText}>{b.text}</p>
                   </div>
                 );
               })}
@@ -146,14 +134,14 @@ export function ArticlePane(p: Props) {
           {adding ? (
             <div className={styles.addBox}>
               <label htmlFor="new-paragraph" className={styles.quoteLabel}>
-                {t('직접 쓴 문단은 잠겨서 맛보가 바꾸지 않아요')}
+                {t('직접 쓴 문단은 잠겨서 Bloex가 바꾸지 않아요')}
               </label>
               <textarea id="new-paragraph" autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} />
               <div className={styles.addActions}>
-                <button type="button" className={styles.ghost} onClick={() => setAdding(false)}>
+                <button type="button" className={ui.btnSoft} onClick={() => setAdding(false)}>
                   {t('취소')}
                 </button>
-                <button type="button" className={styles.send} disabled={!draft.trim()} onClick={saveNew}>
+                <button type="button" className={ui.btnDark} disabled={!draft.trim()} onClick={saveNew}>
                   {t('넣기')}
                 </button>
               </div>
@@ -184,49 +172,94 @@ export function ArticlePane(p: Props) {
       </div>
 
       <div className={styles.footer}>
-        <div className={styles.footerGroup}>
-          <span className={styles.saved}>
-            <span aria-hidden="true" className={styles.savedDot} />
-            {empty ? t('새 글') : p.saving ? t('저장 중…') : t('자동 저장됨')}
-          </span>
-        </div>
-        <div className={styles.footerGroup}>
-          {isOn('materialMeter') && (
-            <div className={styles.meterWrap}>
-              <span
-                className={styles.meter}
-                title={t('분량, 들어가야 할 내용, 나만의 이야기로 어림해요')}
-                role="meter"
-                aria-label={t('글 완성도')}
-                aria-valuemin={0}
-                aria-valuemax={PROGRESS_STEPS}
-                aria-valuenow={filled}
-              >
-                {t('글 완성도')}
-                <span aria-hidden="true" className={styles.meterBar}>
-                  {Array.from({ length: PROGRESS_STEPS }, (_, i) => (
-                    <span key={i} className={i < filled ? styles.meterOn : undefined} />
-                  ))}
-                </span>
+        <span className={styles.saved}>
+          <span aria-hidden="true" className={styles.savedDot} />
+          {empty ? t('새 글') : p.saving ? t('저장 중…') : t('자동 저장됨')}
+        </span>
+        <span className={styles.footerSpace} />
+        {isOn('materialMeter') && (
+          <div className={styles.meterWrap}>
+            <span
+              className={styles.meter}
+              title={t('분량, 들어가야 할 내용, 나만의 이야기로 어림해요')}
+              role="meter"
+              aria-label={t('글 완성도')}
+              aria-valuemin={0}
+              aria-valuemax={PROGRESS_STEPS}
+              aria-valuenow={filled}
+            >
+              {t('글 완성도')}
+              <span aria-hidden="true" className={styles.meterBar}>
+                {Array.from({ length: PROGRESS_STEPS }, (_, i) => (
+                  <span key={i} className={i < filled ? styles.meterOn : undefined} />
+                ))}
               </span>
-              {p.suggestTopic && (
-                <span className={styles.meterSuggest}>
-                  {t('‘{item}’, 이 내용을 작성해보시는 건 어떤가요?', { item: p.suggestTopic })}
-                </span>
-              )}
-            </div>
-          )}
-          <button
-            type="button"
-            className={styles.doneBtn}
-            disabled={material === 'none' || material === 'low' || p.busy}
-            title={material === 'none' || material === 'low' ? t('글이 조금 더 생기면 누를 수 있어요') : undefined}
-            onClick={p.onDone}
-          >
-            {t('작성 완료')}
-          </button>
-        </div>
+            </span>
+            {p.suggestTopic && (
+              <span className={styles.meterSuggest}>
+                {t('‘{item}’, 이 내용을 작성해보시는 건 어떤가요?', { item: p.suggestTopic })}
+              </span>
+            )}
+          </div>
+        )}
+        <button
+          type="button"
+          className={styles.doneBtn}
+          disabled={material === 'none' || material === 'low' || p.busy}
+          title={material === 'none' || material === 'low' ? t('글이 조금 더 생기면 누를 수 있어요') : undefined}
+          onClick={p.onDone}
+        >
+          {t('작성 완료')}
+        </button>
       </div>
     </section>
+  );
+}
+
+/** 제목: 바로 고칠 수 있는 칸. 엔터나 다른 곳을 누르면 저장한다. 비어 있으면 흐린 '제목'만 보인다. */
+function TitleField({ value, onSave }: { value: string; onSave: (title: string) => void }) {
+  const [draft, setDraft] = useState(value);
+  const [editing, setEditing] = useState(false);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  // 고치는 중이 아니면 Bloex가 지은 제목을 따라간다
+  useEffect(() => {
+    if (!editing) setDraft(value);
+  }, [value, editing]);
+  // 제목이 길면 줄이 늘어난다
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft]);
+  return (
+    <h1 className={styles.titleWrap}>
+      <textarea
+        ref={ref}
+        rows={1}
+        className={styles.title}
+        value={draft}
+        placeholder={t('제목')}
+        aria-label={t('제목')}
+        title={t('눌러서 제목을 고칠 수 있어요')}
+        onFocus={() => setEditing(true)}
+        onChange={(e) => setDraft(e.target.value.replace(/\n/g, ''))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+          if (e.key === 'Escape') {
+            setDraft(value);
+            setEditing(false);
+            requestAnimationFrame(() => ref.current?.blur());
+          }
+        }}
+        onBlur={() => {
+          setEditing(false);
+          onSave(draft);
+        }}
+      />
+    </h1>
   );
 }

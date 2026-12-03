@@ -2,8 +2,10 @@ import { t } from '../../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { getEntry, getDefaultProfiles, selectDefaultProfile, type DefaultProfileCard, type EntryState } from './service';
 import { ProfileCard } from './ProfileCard';
+import ui from '../../components/ui.module.css';
 import styles from './Entry.module.css';
-export function DefaultProfileSelector({ onComplete }: { onComplete: (entry: EntryState) => void }) {
+/** heading=false면 제목을 숨긴다 (글 부족 안내가 이미 같은 말을 할 때) */
+export function DefaultProfileSelector({ onComplete, heading = true }: { onComplete: (entry: EntryState) => void; heading?: boolean }) {
   const [profiles, setProfiles] = useState<DefaultProfileCard[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -27,17 +29,18 @@ export function DefaultProfileSelector({ onComplete }: { onComplete: (entry: Ent
     catch (e) { setError(e instanceof Error ? e.message : t('문체를 적용하지 못했어요.')); }
     finally { guard.current = false; setBusy(false); }
   };
-  return <section aria-label={t('기본 문체 선택')}>
-    <h2>{t('원하는 기본 문체를 선택해 주세요')}</h2>
-    {loading ? <p role="status">{t('기본 문체를 불러오는 중이에요…')}</p> : <>
-      {!profiles.length && <p role="status">{t('아직 준비된 기본 문체 프로필이 없습니다. 나중에 다시 확인하거나 블로그 ID를 입력해 주세요.')}</p>}
+  return <section aria-label={t('기본 문체 선택')} className={styles.selector}>
+    {heading && <h2>{t('원하는 기본 문체를 선택해 주세요')}</h2>}
+    {loading ? <p role="status" className={styles.selectorMsg}>{t('기본 문체를 불러오는 중이에요…')}</p> : <>
+      {!profiles.length && <p role="status" className={styles.selectorMsg}>{t('아직 준비된 기본 문체 프로필이 없습니다. 나중에 다시 확인하거나 블로그 ID를 입력해 주세요.')}</p>}
       <div className={styles.grid}>{profiles.map(profile => <ProfileCard key={profile.id} profile={profile}
         selected={selected === profile.id} onSelect={() => setSelected(profile.id)} />)}</div>
     </>}
-    {error && <p role="alert">{error}</p>}
-    <button type="button" onClick={() => void load()} disabled={loading || busy}>{t('목록 새로고침')}</button>
-    <button type="button" className={styles.primary} disabled={busy || loading || !profiles.some(p => p.id === selected)} onClick={() => void submit()}>
+    {error && <p role="alert" className={styles.error}>{error}</p>}
+    <div className={styles.selectorBtns}>
+    <button type="button" className={ui.btnDark} disabled={busy || loading || !profiles.some(p => p.id === selected)} onClick={() => void submit()}>
       {busy ? t('적용하는 중…') : t('선택 완료')}
     </button>
+    </div>
   </section>;
 }

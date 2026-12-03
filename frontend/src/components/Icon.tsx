@@ -1,14 +1,15 @@
 import type { ReactElement } from 'react';
 
-/** SPEC 1장: 아이콘은 카메라, 설정 톱니, 닫기, 화살표, 펼침 꺾쇠만 (시안에 있는 자물쇠, 멈춤/재생, 사람 포함). 경로는 시안 SVG 그대로. */
-type Name = 'camera' | 'close' | 'arrow' | 'chevron' | 'lock' | 'pause' | 'play' | 'person' | 'logo';
+/** 아이콘. 경로는 design/blow 시안 SVG 그대로 (사이드바 메뉴, 사진, 보내기, 자물쇠 등). */
+type Name =
+  | 'camera' | 'close' | 'arrow' | 'chevron' | 'lock' | 'unlock' | 'pause' | 'play' | 'person'
+  | 'home' | 'memo' | 'write' | 'insight' | 'posts' | 'pin' | 'question' | 'image' | 'panel' | 'send';
 
 const PATHS: Record<Name, ReactElement> = {
   camera: (
     <>
-      <rect x="3" y="6" width="18" height="14" rx="3" />
+      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
       <circle cx="12" cy="13" r="3.5" />
-      <path d="M8.5 6l1.5-2.5h4L15.5 6" />
     </>
   ),
   close: <path d="M6 6l12 12M18 6L6 18" />,
@@ -20,6 +21,12 @@ const PATHS: Record<Name, ReactElement> = {
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </>
   ),
+  unlock: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 7.5-2" />
+    </>
+  ),
   pause: (
     <>
       <rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none" />
@@ -27,19 +34,22 @@ const PATHS: Record<Name, ReactElement> = {
     </>
   ),
   play: <path d="M7 5l12 7-12 7z" fill="currentColor" stroke="none" />,
-  person: (
+  person: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />,
+  home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />,
+  memo: <path d="M5 3h14a1 1 0 0 1 1 1v11l-6 6H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 21v-5a1 1 0 0 1 1-1h5M8 8h8M8 12h5" />,
+  write: <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4zM13 21h8" />,
+  posts: <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />,
+  image: <path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM9 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM20 15l-5-5L5 20" />,
+  pin: <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />,
+  question: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01" />,
+  insight: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  panel: (
     <>
-      <circle cx="12" cy="8.5" r="3.8" />
-      <path d="M4.5 20c1.2-3.6 4.1-5.5 7.5-5.5s6.3 1.9 7.5 5.5" />
+      <rect x="3.5" y="4" width="17" height="16" rx="3" />
+      <path d="M9.5 4v16" />
     </>
   ),
-  logo: (
-    <>
-      <path d="M4.2 12h15.6a7.8 7.8 0 0 1-15.6 0z" />
-      <path d="M9 7.8c0-1.2 1.2-1.2 1.2-2.4M12.6 7.8c0-1.2 1.2-1.2 1.2-2.4" />
-      <path d="M8.4 19.8h7.2" />
-    </>
-  ),
+  send: <path d="M12 19V5M5 12l7-7 7 7" />,
 };
 
 type Props = { name: Name; size?: number; strokeWidth?: number; className?: string };

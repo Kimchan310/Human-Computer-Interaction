@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>blow 글쓰기</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#fff}
+@keyframes flash{0%{background:#E3EBD3}100%{background:transparent}}
+.flash{animation:flash 2.4s ease-out}
+.para{transition:border-color .2s,background .2s}.para:hover{background:#FAFBF9}
+.para .lock{opacity:0;transition:opacity .2s}.para:hover .lock,.para .lock.on{opacity:1}
+.chip{transition:background .2s}.chip:hover{background:#E3EBD3}
+textarea:focus{outline:none}
+@media (prefers-reduced-motion:reduce){.flash{animation:none}}
+</style>
+</helmet>
+<div style="height: 100vh; min-height: 820px; display: flex; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #191F28; background: #FFFFFF; letter-spacing: -0.02em; overflow: hidden">
+  <dc-import name="Sidebar" active="write" hint-size="72px,100%"></dc-import>
+
+  <div style="flex: 1; min-width: 0; display: flex; flex-wrap: wrap">
+    <section aria-label="글 미리보기" style="flex: 1 1 520px; min-width: 0; height: 100%; display: flex; flex-direction: column">
+      <div style="flex: 1; overflow-y: auto; padding: 48px 56px 24px">
+        <div style="max-width: 680px; margin: 0 auto">
+          <span style="display: inline-block; padding: 4px 10px; border-radius: 999px; background: #F2F4F6; font-size: 12px; color: #4E5968; margin-bottom: 16px">예시 글</span>
+          <h1 style="margin: 0 0 10px; font-size: 32px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.35">비 오는 날 우연히 들어간 성수동 소금빵집</h1>
+          <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 20px; margin-bottom: 20px; border-bottom: 1px solid #EEF1F4">
+            <span style="font-size: 14px; color: #6B7684">blog.naver.com/[아이디] · 작성 중</span>
+            <button type="button" onClick="{{toggleMine}}" aria-pressed="{{mineOn}}" style="border: 0; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; background: {{mineBg}}; color: #34502F">나만의 이야기 2곳 <span aria-hidden="true">{{mineArrow}}</span></button>
+          </div>
+          <sc-if value="{{showMine}}" hint-placeholder-val="{{ false }}">
+            <p style="margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: #F3F7F1; font-size: 13px; color: #34502F">내가 들려준 이야기 중, 비슷한 글 10개에는 없던 부분이에요.</p>
+          </sc-if>
+          <sc-for list="{{paras}}" as="p" hint-placeholder-count="2">
+            <div class="{{p.cls}}" onClick="{{p.pick}}" style="position: relative; margin: 0 0 10px -16px; padding: 12px 16px; border-radius: 14px; border: 2px solid {{p.border}}; cursor: pointer">
+              <button class="{{p.lockCls}}" type="button" onClick="{{p.lock}}" aria-label="{{p.lockLabel}}" style="position: absolute; left: -36px; top: 12px; width: 28px; height: 28px; border: 0; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; background: {{p.lockBg}}; color: {{p.lockFg}}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="{{p.lockPath}}"/></svg>
+              </button>
+              <p style="margin: 0; font-size: 17px; line-height: 1.85; color: #333D4B"><sc-for list="{{p.segs}}" as="s" hint-placeholder-count="2"><span style="background: {{s.bg}}; border-radius: 4px; transition: background .3s">{{s.t}}</span></sc-for></p>
+            </div>
+          </sc-for>
+          <button type="button" style="margin-top: 8px; border: 1px dashed #D1D6DB; background: transparent; cursor: pointer; padding: 12px 18px; border-radius: 14px; font: inherit; font-size: 14px; color: #6B7684">+ 문단 직접 쓰기</button>
+        </div>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 14px 56px; border-top: 1px solid #EEF1F4">
+        <span style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #6B7684"><span style="width: 7px; height: 7px; border-radius: 50%; background: #9DB89A"></span>자동 저장됨</span>
+        <span style="flex: 1"></span>
+        <span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #4E5968">글 재료
+          <span style="display: flex; gap: 3px"><span style="width: 22px; height: 6px; border-radius: 3px; background: #6B8F66"></span><span style="width: 22px; height: 6px; border-radius: 3px; background: #6B8F66"></span><span style="width: 22px; height: 6px; border-radius: 3px; background: #E5E8EB"></span></span>
+          <b style="font-weight: 600">적당</b> · 지금 완료해도 괜찮아요</span>
+        <button type="button" style="border: 0; cursor: pointer; padding: 12px 22px; border-radius: 999px; background: #191F28; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600">작성 완료</button>
+      </div>
+    </section>
+
+    <div aria-hidden="true" style="flex: 0 0 12px; display: flex; align-items: center; justify-content: center; background: #FFFFFF; border-left: 1px solid #EEF1F4; cursor: col-resize"><span style="width: 4px; height: 40px; border-radius: 2px; background: #D1D6DB"></span></div>
+
+    <section aria-label="blow 대화" style="flex: 0 1 560px; min-width: 440px; height: 100%; display: flex; flex-direction: column; background: #F7F8F6">
+      <header style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 24px; border-bottom: 1px solid #EEF1F4; background: #FFFFFF">
+        <div style="display: flex; align-items: center; gap: 10px">
+          <span aria-hidden="true" style="width: 34px; height: 34px; border-radius: 12px; background: linear-gradient(135deg, #C7D8C2, #9DB89A); display: flex; align-items: center; justify-content: center; color: #FFFFFF; font-size: 13px; font-weight: 700">b</span>
+          <div><div style="font-size: 16px; font-weight: 700">blow</div><div style="font-size: 12px; color: {{statusColor}}">{{status}}</div></div>
+        </div>
+        <button type="button" onClick="{{togglePause}}" style="border: 1px solid #E5E8EB; cursor: pointer; padding: 8px 14px; border-radius: 999px; background: #FFFFFF; font: inherit; font-size: 13px; font-weight: 600; color: #333D4B">{{pauseLabel}}</button>
+      </header>
+
+      <div style="flex: 1; overflow-y: auto; padding: 22px 24px; display: flex; flex-direction: column; gap: 14px">
+        <div style="align-self: flex-start; max-width: 86%"><div style="font-size: 12px; font-weight: 600; color: #4A6847; margin-bottom: 6px">blow</div><div style="padding: 14px 16px; border-radius: 4px 18px 18px 18px; background: #FFFFFF; font-size: 15px; line-height: 1.6">어디였는지, 뭘 먹었는지, 생각나는 대로 한 번에 적어 주세요.</div></div>
+        <div style="align-self: flex-end; max-width: 80%; padding: 12px 16px; border-radius: 18px 4px 18px 18px; background: #E3EBD3; font-size: 15px; line-height: 1.6">성수동 소금빵집! 비 와서 원래 가던 카페가 닫아서 헤매다 우연히 들어감</div>
+        <div style="align-self: flex-start; padding: 10px 14px; border-radius: 12px; background: #FFFFFF; border: 1px solid #EEF1F4; font-size: 13px; color: #4E5968">첫째 문단에 반영했어요.</div>
+        <div style="align-self: flex-start; max-width: 86%"><div style="font-size: 12px; font-weight: 600; color: #4A6847; margin-bottom: 6px">blow</div><div style="padding: 14px 16px; border-radius: 4px 18px 18px 18px; background: #FFFFFF; font-size: 15px; line-height: 1.6">가게 안은 어땠어요? 크기나 냄새처럼 기억나는 게 있으면 들려주세요.</div></div>
+        <div style="align-self: flex-end; max-width: 80%; padding: 12px 16px; border-radius: 18px 4px 18px 18px; background: #E3EBD3; font-size: 15px; line-height: 1.6">엄청 작았음 4명 서면 꽉 참. 빵 냄새 좋았고 소금빵이 세 줄. 문 옆에 비 오는 날엔 하나 더 준다는 손글씨 종이 있었음</div>
+        <div style="align-self: flex-start; display: flex; gap: 14px; font-size: 12px; color: #6B7684"><span>읽었어요</span><span>·</span><span>반영했어요</span></div>
+        <div style="align-self: flex-start; display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 12px; background: #FFFFFF; border: 1px solid #EEF1F4; font-size: 13px; color: #4E5968">{{resultText}}
+          <sc-if value="{{canUndo}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{undo}}" style="border: 0; background: transparent; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; color: #191F28; text-decoration: underline">되돌리기</button></sc-if>
+        </div>
+        <sc-if value="{{skipped}}" hint-placeholder-val="{{ false }}"><div style="align-self: flex-start; font-size: 14px; color: #4E5968">알겠어요, 그 질문은 넘어갈게요.</div></sc-if>
+        <div style="align-self: flex-start; max-width: 92%"><div style="font-size: 12px; font-weight: 600; color: #4A6847; margin-bottom: 6px">blow</div>
+          <div style="padding: 16px; border-radius: 4px 18px 18px 18px; background: #FFFFFF; border: 1.5px solid #C7D8C2">
+            <div style="font-size: 15px; line-height: 1.6">{{question}}</div>
+            <sc-if value="{{reasonOpen}}" hint-placeholder-val="{{ false }}"><div style="margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #F3F7F1; font-size: 13px; line-height: 1.6; color: #34502F">{{reason}}</div></sc-if>
+          </div>
+          <sc-if value="{{showTools}}" hint-placeholder-val="{{ true }}">
+            <div style="display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px">
+              <button type="button" onClick="{{toggleReason}}" aria-pressed="{{reasonOpen}}" style="border: 0; cursor: pointer; padding: 6px 12px; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 600; background: {{reasonBg}}; color: {{reasonFg}}">질문 이유</button>
+              <button type="button" onClick="{{skip}}" style="border: 0; cursor: pointer; padding: 6px 12px; border-radius: 999px; font: inherit; font-size: 12px; font-weight: 600; background: #EEF1F4; color: #4E5968">건너뛰기</button>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+
+      <form onSubmit="{{send}}" style="padding: 14px 20px 18px; border-top: 1px solid #EEF1F4; background: #FFFFFF; display: flex; flex-direction: column; gap: 10px">
+        <sc-if value="{{hasSel}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-left: 3px solid #9DB89A; border-radius: 0 10px 10px 0; background: #F3F7F1">
+            <div style="flex: 1; min-width: 0"><div style="font-size: 12px; font-weight: 600; color: #4A6847">{{selLabel}}</div><div style="font-size: 13px; color: #4E5968; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{selPreview}}</div></div>
+            <button type="button" onClick="{{clearSel}}" aria-label="인용 닫기" style="border: 0; background: transparent; cursor: pointer; font-size: 16px; color: #6B7684">×</button>
+          </div>
+        </sc-if>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px">
+          <sc-if value="{{showMore}}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{toggleChips}}" style="border: 0; background: transparent; cursor: pointer; padding: 4px 2px; font: inherit; font-size: 13px; font-weight: 600; color: #4A6847">{{moreLabel}}</button></sc-if>
+          <sc-for list="{{chips}}" as="c" hint-placeholder-count="3">
+            <button class="chip" type="button" onClick="{{c.pick}}" style="border: 1px solid #E5E8EB; cursor: pointer; padding: 6px 12px; border-radius: 999px; background: #FFFFFF; font: inherit; font-size: 13px; color: #333D4B">{{c.label}}</button>
+          </sc-for>
+        </div>
+        <div style="display: flex; align-items: flex-end; gap: 10px; padding: 10px 10px 10px 16px; border-radius: 20px; border: 1px solid #E5E8EB">
+          <label for="msg" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">blow에게 답하기</label>
+          <textarea id="msg" rows="3" value="{{draft}}" onChange="{{onDraft}}" placeholder="{{placeholder}}" style="flex: 1; min-width: 0; border: 0; resize: none; font: inherit; font-size: 15px; line-height: 1.5; color: #191F28; background: transparent"></textarea>
+          <button type="button" aria-label="사진 올리기" style="flex: 0 0 40px; width: 40px; height: 40px; border: 0; border-radius: 12px; background: #F2F4F6; color: #4E5968; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+          <button type="submit" aria-label="보내기" style="flex: 0 0 40px; width: 40px; height: 40px; border: 0; border-radius: 12px; background: #191F28; color: #FFFFFF; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        </div>
+      </form>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { sel: null, locked: [], mine: false, reason: false, chips: false, paused: false, undone: false, skipped: false, draft: '' }; }
+  renderVals() {
+    const s = this.state;
+    const P = [
+      [['비가 오락가락하던 토요일 오후, 성수동 골목 끝에 있는 작은 빵집에 다녀왔어요. ', false], ['원래 가려던 카페가 문을 닫아서 우산을 쓰고 헤매다가 우연히 들어간 곳이에요.', true]],
+      s.undone
+        ? [['가게는 생각보다 작았어요. 빵 냄새가 좋았어요.', false]]
+        : [['가게 안은 네 명이 서면 꽉 차는 크기였어요. 진열대에는 소금빵이 세 줄로 놓여 있었고, 막 구운 빵 냄새가 가득했어요. ', false], ['문 옆에는 "비 오는 날엔 하나 더"라고 적힌 손글씨 종이가 붙어 있어서 괜히 웃음이 났어요.', true]]
+    ];
+    const names = ['첫째 문단', '둘째 문단'];
+    const qs = s.skipped
+      ? ['사장님이나 직원분과 나눈 이야기가 있었나요?', '비슷한 글에는 가게 사람과의 대화가 거의 없어서, 있다면 이 글만의 이야기가 돼요.']
+      : ['소금빵 맛은 어땠어요? 다른 곳 소금빵이랑 달랐던 점이 있으면 좋아요.', '비슷한 글 10개 중 8개가 맛을 썼지만, 다른 곳과 비교한 글은 드물었어요. 비교하면 이 글만의 이야기가 돼요.'];
+    let chips = [];
+    if (s.paused) chips = ['제목 추천', '전체 다듬기', '빠진 얘기 있어?'];
+    else if (s.sel != null) chips = ['더 짧게', '말투 담백하게', '이 문단 다시 쓰기'];
+    else if (s.chips) chips = ['주차', '가격대', '매장 분위기'];
+    const isLocked = (i) => s.locked.indexOf(i) >= 0;
+    return {
+      mineOn: s.mine, showMine: s.mine, mineBg: s.mine ? '#E3EBD3' : '#F3F7F1', mineArrow: s.mine ? '⌃' : '⌄',
+      toggleMine: () => this.setState({ mine: !s.mine }),
+      paras: P.map((segs, i) => ({
+        cls: i === 1 && !s.undone ? 'para flash' : 'para',
+        border: s.sel === i ? '#9DB89A' : 'transparent',
+        pick: () => this.setState({ sel: s.sel === i ? null : i }),
+        lockCls: isLocked(i) ? 'lock on' : 'lock',
+        lockLabel: isLocked(i) ? '잠금 풀기' : '이 문단 잠그기',
+        lockBg: isLocked(i) ? '#191F28' : '#F2F4F6', lockFg: isLocked(i) ? '#FFFFFF' : '#6B7684',
+        lockPath: isLocked(i) ? 'M8 11V8a4 4 0 0 1 8 0v3' : 'M8 11V8a4 4 0 0 1 7.5-2',
+        lock: (e) => { e.stopPropagation(); this.setState({ locked: isLocked(i) ? s.locked.filter((x) => x !== i) : s.locked.concat([i]) }); },
+        segs: segs.map(([t, m]) => ({ t: t, bg: s.mine && m ? '#E3EBD3' : 'transparent' }))
+      })),
+      status: s.paused ? '질문 멈춤 · 부탁만 들어요' : '● 질문하며 같이 쓰는 중',
+      statusColor: s.paused ? '#6B7684' : '#4A6847',
+      pauseLabel: s.paused ? '질문 다시 받기' : '질문 멈추기',
+      togglePause: () => this.setState({ paused: !s.paused }),
+      resultText: s.undone ? '되돌렸어요.' : '답을 둘째 문단에 반영했어요.',
+      canUndo: !s.undone, undo: () => this.setState({ undone: true }),
+      skipped: s.skipped, skip: () => this.setState({ skipped: true, reason: false }),
+      question: qs[0], reason: qs[1], reasonOpen: s.reason,
+      reasonBg: s.reason ? '#191F28' : '#EEF1F4', reasonFg: s.reason ? '#FFFFFF' : '#4E5968',
+      toggleReason: () => this.setState({ reason: !s.reason }),
+      showTools: !s.paused,
+      hasSel: s.sel != null,
+      selLabel: s.sel != null ? names[s.sel] + ' 인용' + (isLocked(s.sel) ? ' · 잠근 문단이에요. blow가 바꾸지 않아요' : '') : '',
+      selPreview: s.sel != null ? P[s.sel].map((x) => x[0]).join('') : '',
+      clearSel: () => this.setState({ sel: null }),
+      showMore: !s.paused && s.sel == null,
+      moreLabel: s.chips ? '− 다른 이야기 접기' : '+ 다른 이야기도 담기',
+      toggleChips: () => this.setState({ chips: !s.chips }),
+      chips: chips.map((c) => ({ label: c, pick: () => this.setState({ draft: c + ' — ' }) })),
+      draft: s.draft, onDraft: (e) => this.setState({ draft: e.target.value }),
+      placeholder: s.paused ? '고치고 싶은 걸 말해 주세요. 문단을 누르면 인용돼요' : s.sel != null ? '이 문단을 어떻게 고칠까요? 예: 더 짧게' : '답하거나 부탁해도 돼요. 문단을 누르면 인용해서 부탁할 수 있어요',
+      send: (e) => { e.preventDefault(); this.setState({ draft: '' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

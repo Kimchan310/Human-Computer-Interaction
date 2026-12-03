@@ -1,29 +1,30 @@
 /** 화면 주소 (SPEC 10장) */
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
-import { TopBar } from './components/TopBar';
+import { Sidebar } from './components/Sidebar';
 import { useAuth } from './lib/auth';
 import { EntryPage } from './features/entry/EntryPage';
 import { DonePage } from './pages/done/DonePage';
 import { HomePage } from './pages/home/HomePage';
 import { MemoPage } from './pages/memo/MemoPage';
-import { Placeholder } from './pages/Placeholder';
 import { PostsPage } from './pages/posts/PostsPage';
 import { ProfilePage } from './pages/profile/ProfilePage';
 import { NewWrite } from './pages/write/NewWrite';
 import { StartPage } from './pages/write/StartPage';
 import { WritePage } from './pages/write/WritePage';
-import { t } from './i18n';
+import styles from './App.module.css';
 
-/** 로그인 후 화면: 상단 바 + 내용. 앱 전체는 100vh로 고정하고 칸 안쪽만 스크롤한다 (SPEC 1장). */
+/** 로그인 후 화면: 왼쪽 사이드바 + 내용. 앱 전체는 화면 높이로 고정하고 내용 칸 안쪽만 스크롤한다. */
 function RequireAuth() {
   const { user, ready, entry } = useAuth();
   const location = useLocation();
   if (!ready) return null;
   if (!user || entry?.status !== 'ready') return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return (
-    <div style={{ height: '100vh', minHeight: 680, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <TopBar />
-      <Outlet />
+    <div className={styles.shell}>
+      <Sidebar />
+      <div className={styles.content}>
+        <Outlet />
+      </div>
     </div>
   );
 }
@@ -41,8 +42,8 @@ export function App() {
         <Route path="/posts" element={<PostsPage />} />
         <Route path="/posts/:id" element={<DonePage />} />
         <Route path="/memo" element={<MemoPage />} />
-        {/* 인사이트는 시안이 아직 없다 (SPEC 8장) */}
-        <Route path="/insight" element={<Placeholder title={t('인사이트')} />} />
+        {/* 분석은 홈 아래 대시보드로 옮겼다 (DESIGN.md 5장) */}
+        <Route path="/insight" element={<Navigate to="/#insight" replace />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

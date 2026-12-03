@@ -2,9 +2,10 @@
  * 새 글 만들기 (/write/new?start=free|memo|idle&memoId=<id>) → 백엔드에 세션을 만들고 /write/:id로 옮긴다.
  * 시작 방법은 브라우저에 저장해 두고, 대화창 첫 메시지를 1-1 / 1-2 / 1-3에 맞춰 보여 준다.
  * 메모로 시작해도 메모를 바로 보내지 않고 입력칸에 넣어 사용자가 덧붙여 보내게 한다 (SPEC 5-2).
+ * 홈 입력창에서 오면(state.first) 그 내용을 첫 답으로 바로 보낸다 (DESIGN.md 5장).
  */
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { createSession } from '../../api/sessions';
 import { useAuth } from '../../lib/auth';
 import { saveStartMeta, type StartMode } from '../../lib/postMeta';
@@ -14,6 +15,7 @@ import { t } from '../../i18n';
 export function NewWrite() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
+  const first = (useLocation().state as { first?: string } | null)?.first;
   const { user } = useAuth();
   const raw = params.get('start');
   const mode: StartMode = raw === 'memo' || raw === 'idle' ? raw : 'free';
@@ -27,11 +29,11 @@ export function NewWrite() {
     started.current = attempt;
     createSession(null)
       .then((r) => {
-        saveStartMeta(String(user?.id ?? 'anon'), r.state.session_id, { mode, memoId });
+        saveStartMeta(String(user?.id ?? 'anon'), r.state.session_id, { mode, memoId, first });
         navigate(`/write/${r.state.session_id}`, { replace: true });
       })
       .catch((e) => setError(e instanceof Error ? e.message : t('잠깐 문제가 생겼어요.')));
-  }, [attempt, navigate, mode, memoId, user]);
+  }, [attempt, navigate, mode, memoId, first, user]);
 
   return (
     <main className={styles.main}>

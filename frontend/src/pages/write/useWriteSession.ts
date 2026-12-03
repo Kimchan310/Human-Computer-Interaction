@@ -253,7 +253,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
         }
         const conv = next.conversation;
         const lastUser = conv.map((m) => m.role).lastIndexOf('user');
-        // 내 말 다음부터(맛보의 다음 질문)는 글 반영이 끝날 때까지 숨긴다
+        // 내 말 다음부터(Bloex의 다음 질문)는 글 반영이 끝날 때까지 숨긴다
         const holdFrom = body.stop ? conv.length : lastUser + 1;
         setPending({ steps, current: steps.length - 1, holdFrom, slow: false });
         setState(next);
@@ -320,6 +320,27 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     [sessionId],
   );
 
+  /** 제목 직접 고치기: 쓴 제목은 잠가서 Bloex가 바꾸지 않는다. 비우면 잠금을 풀어 Bloex가 다시 지어 준다. */
+  const setTitle = useCallback(
+    async (title: string) => {
+      const s = stateRef.current;
+      const clean = title.replace(/\s+/g, ' ').trim();
+      if (!s || clean === s.article.title) return;
+      const article = { ...s.article, title: clean, title_locked: clean !== '' };
+      setState({ ...s, article });
+      setSavingCount((n) => n + 1);
+      try {
+        const r = await api.putArticle(sessionId, { title: article.title, title_locked: article.title_locked, blocks: article.blocks });
+        if (!busyRef.current) setState(r.state);
+      } catch (e) {
+        setFailure({ message: errorText(e), retry: () => void setTitle(clean) });
+      } finally {
+        setSavingCount((n) => n - 1);
+      }
+    },
+    [sessionId],
+  );
+
   const toggleLock = useCallback(
     (id: string) => {
       const s = stateRef.current;
@@ -329,7 +350,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     [saveBlocks],
   );
 
-  /** [+ 문단 직접 쓰기]: 사용자가 쓴 문단은 잠가서 맛보가 고치지 않게 한다 (서버의 locked = 사용자가 쓴 문단). */
+  /** [+ 문단 직접 쓰기]: 사용자가 쓴 문단은 잠가서 Bloex가 고치지 않게 한다 (서버의 locked = 사용자가 쓴 문단). */
   const addParagraph = useCallback(
     (text: string) => {
       const s = stateRef.current;
@@ -443,7 +464,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     [saveBlocks, setStatus, photos],
   );
 
-  /** 사진 블록을 위·아래로 한 칸 옮긴다. 옮긴 블록은 잠근다 (맛보가 다시 옮기지 않게). */
+  /** 사진 블록을 위·아래로 한 칸 옮긴다. 옮긴 블록은 잠근다 (Bloex가 다시 옮기지 않게). */
   const moveBlock = useCallback(
     (blockId: string, dir: -1 | 1) => {
       const s = stateRef.current;
@@ -531,6 +552,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     resume,
     toggleLock,
     addParagraph,
+    setTitle,
     photos,
     uploading: uploading > 0,
     analyzing,
