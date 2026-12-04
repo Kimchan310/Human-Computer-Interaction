@@ -1,5 +1,6 @@
 /** 영어 화면 글자. 키는 화면에 쓰인 한국어 그대로, {n} 같은 자리는 같은 이름으로 둔다. */
 export const en: Record<string, string> = {
+  "마음에 드는 제목을 고르거나 직접 다듬어보세요.": "Choose a title you like or refine it yourself.",
   "네이버 사진 업로드를 완료하지 못했어요. 입력된 본문과 사진을 확인해주세요. 자동 재시도는 하지 않아요.": "Naver photo upload did not complete. Check the inserted text and photos. This will not retry automatically.",
   "사진 용량이 커서 내보내지 못했어요. 사진을 줄인 뒤 다시 시도해주세요.": "The photos are too large to export. Reduce their size and try again.",
   "네이버 편집기에 이미 내용이 있어 입력을 중단했어요. 기존 글을 확인해주세요.": "The Naver editor already contains content. Check the existing draft before exporting again.",
