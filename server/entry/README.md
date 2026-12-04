@@ -36,6 +36,7 @@ React/TypeScript/Vite 프론트엔드와 FastAPI/SQLite 백엔드의 기존 사�
 | `blog_style_jobs` | `blog_id PRIMARY KEY`, 작업 `generation`, `status`, `error`, `started_at`. 분석 중복 방지와 오류·재시도 상태 |
 | `entry_sessions` | `user_id PRIMARY KEY`, `request_id UNIQUE`, `blog_id`, `source`(personal/default), `status`. 작업 세션과 선택 문체 연결 |
 | `entry_credentials` | `blog_id PRIMARY KEY`, `user_id`, `pin_hash`(bcrypt), `failed`(틀린 횟수), `locked_until`(잠금 해제 시각, 초), `created_at`. 블로그 ID + 비밀번호 4자리 |
+| `blog_publish_cycle` | `blog_id PRIMARY KEY`, `data` JSON(내 발행 주기 결과), `fetched_at`. 프로필의 발행 주기를 12시간 저장 (`publish.py`가 처음 쓸 때 만든다) |
 
 기존 `users`에 내부 작업 공간 행을 만들되 사용자에게 이메일/비밀번호를 받지 않는다. 기존 NOT NULL 컬럼 호환용 내부 식별자와 인증 불가능한 `!` 표식을 저장한다. 기존 `auth_tokens`는 비밀 세션 토큰 용도로 재사용한다. 기본 프로필은 세션별 `style_profiles` 사본에만 저장하며 `blog_style_cache`에 쓰지 않는다.
 
@@ -74,18 +75,19 @@ React/TypeScript/Vite 프론트엔드와 FastAPI/SQLite 백엔드의 기존 사�
 - `POST /api/entry/retry`: 실패한 현재 블로그 분석 재시도
 - `GET /api/entry/defaults`: 선택 가능한 기본 프로필 카드 메타데이터
 - `POST /api/entry/default`: `{profile_id: string}` → 서버에서 프로필 적용
+- `GET /api/entry/publish-cycle`: 내 발행 주기 → `{mine: {posts, first, last, span_days, weekly, monthly} | null, reason: null | 'no_blog' | 'few_posts' | 'error', message?}`. 블로그 RSS의 최근 글 30편 발행 시각으로 계산(표본 `웹팀_전달/publish_pattern_weekly.csv`와 같은 공식)
 - `GET /api/me`, `POST /api/auth/logout`: 세션 복원/종료
 
 미선택 상태에서는 글쓰기·메모·사진 등 기존 보호 API에 진입할 수 없다. 오류는 `invalid`, `insufficient`, `network_error`, `crawl_error`, `analysis_error`, `error`로 구분한다. 내부 LLM 예외나 자격 증명은 사용자 응답에 포함하지 않는다.
 
 ## 수정 파일
 
-- 신규 서버: `server/entry/__init__.py`, `api.py`, `store.py`, `crawler.py`, `default_profiles.py`, 이 문서
+- 신규 서버: `server/entry/__init__.py`, `api.py`, `store.py`, `crawler.py`, `default_profiles.py`, `publish.py`(발행 주기), 이 문서
 - 신규 UI: `frontend/src/features/entry/{EntryPage,DefaultProfileSelector,ProfileCard}.tsx`, `service.ts`, `Entry.module.css`
 - 기존 연결부: `server/app.py`, `frontend/src/App.tsx`, `frontend/src/api/auth.ts`, `frontend/src/api/profile.ts`, `frontend/src/lib/auth.tsx`
 - 기존 진입/프로필 UI: `frontend/src/pages/auth/{LoginPage,SignupPage}.tsx`, `frontend/src/pages/profile/{ProfilePage,AccountSection}.tsx`, `frontend/src/components/TopBar.tsx`
 - 신규 문구: `frontend/src/i18n/en.ts` (기존 언어 전환 검사 호환, 기본 한국어)
-- 테스트: `tests/test_entry.py`, `tests/entry_helpers.py`, 기존 API/분석/사진 테스트의 로그인 준비 코드만 교체, `frontend/tests/entry.browser.cjs`
+- 테스트: `tests/test_entry.py`, `tests/test_entry_publish.py`, `tests/entry_helpers.py`, 기존 API/분석/사진 테스트의 로그인 준비 코드만 교체, `frontend/tests/entry.browser.cjs`
 
 ## 검증과 실행
 

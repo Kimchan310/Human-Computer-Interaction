@@ -32,3 +32,10 @@ export const getDefaultProfiles = () => request<{ profiles: DefaultProfileCard[]
 export const selectDefaultProfile = (id: string) => request<EntryResult>('/api/entry/default', { method: 'POST', body: { profile_id: id } });
 /** 프로필 > [문체 바꾸기]: 기본 문체를 쓰는 사람만 다른 기본 문체로 바꾼다 (server/entry/api.py) */
 export const changeDefaultProfile = (id: string) => request<EntryResult>('/api/entry/default/change', { method: 'POST', body: { profile_id: id } });
+/** 프로필 > 발행 주기: 내 블로그 최근 글 30개 기준 (server/entry/publish.py) */
+export type PublishCycle = {
+  mine: { posts: number; first: string; last: string; span_days: number; weekly: number; monthly: number } | null;
+  reason: null | 'no_blog' | 'few_posts' | 'error';
+  message?: string;
+};
+export const getPublishCycle = () => request<PublishCycle>('/api/entry/publish-cycle');

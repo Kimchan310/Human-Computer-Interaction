@@ -20,8 +20,10 @@ import styles from './Write.module.css';
 import { t } from '../../i18n';
 
 const CHAT_MIN = 440;
-const CHAT_MAX = 760; // 1280px 화면에서도 왼쪽 글 칸이 450px 남짓 남는다
-const clamp = (w: number) => Math.min(CHAT_MAX, Math.max(CHAT_MIN, Math.round(w)));
+const ARTICLE_MIN = 420; // 손잡이를 왼쪽 끝까지 끌어도 글 칸은 이만큼 남긴다
+const SPLITTER = 12;
+/** 대화창 너비: 최소 440px, 최대는 화면에서 글 칸 최소 너비를 뺀 만큼 */
+const clampTo = (main: number) => (w: number) => Math.min(Math.max(CHAT_MIN, main - ARTICLE_MIN - SPLITTER), Math.max(CHAT_MIN, Math.round(w)));
 
 /** 1-3 떠올리기 질문 (DESIGN.md 5-4). 1-1 첫 질문 아래 힌트 단어(어디서 · 누구랑 …)는 뺐다. */
 const IDLE_PROMPTS: { q: string; follow: string }[] = [
@@ -104,8 +106,9 @@ export function WritePage() {
     return () => window.removeEventListener('beforeunload', onUnload);
   }, [dirty]);
 
-  // ---- 손잡이로 대화창 너비 조절 (기본 42%, 440~760px)
+  // ---- 손잡이로 대화창 너비 조절 (기본 42%, 440px ~ 글 칸이 420px 남을 때까지)
   const mainRef = useRef<HTMLElement>(null);
+  const clamp = (w: number) => clampTo(mainRef.current?.clientWidth ?? 1200)(w);
   const [chatWidth, setChatWidth] = useState<number>(() => readJSON<number>('chatWidth', 0));
   useEffect(() => {
     if (chatWidth === 0 && mainRef.current) setChatWidth(clamp(mainRef.current.clientWidth * 0.42));
@@ -262,7 +265,7 @@ export function WritePage() {
         aria-orientation="vertical"
         aria-label={t('글과 대화 창 크기 조절')}
         aria-valuemin={CHAT_MIN}
-        aria-valuemax={CHAT_MAX}
+        aria-valuemax={clamp(Infinity)}
         aria-valuenow={chatWidth}
         tabIndex={0}
         className={styles.splitter}

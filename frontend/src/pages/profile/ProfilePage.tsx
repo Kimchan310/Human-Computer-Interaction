@@ -1,6 +1,6 @@
 /**
  * 프로필 (DESIGN.md 5-9): 현재 작업 세션의 문체 조회·편집. 공유 캐시 및 기본 프로필 원본은 수정하지 않는다.
- * 모양: 내 정보 한 줄 → 숫자 한 줄 → 문체 (요약 → 말투 · 글 구조 → 예시 문단).
+ * 모양: 내 정보 한 줄 → 숫자 한 줄 → 발행 주기 분석 → 문체 (요약 → 말투 · 글 구조 → 예시 문단).
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { listMemos } from '../../api/memos';
@@ -16,6 +16,7 @@ import { NICKNAME_MAX, useNickname } from '../../lib/nickname';
 import { usePosts } from '../../lib/posts';
 import ui from '../../components/ui.module.css';
 import styles from './Profile.module.css';
+import { PublishCycle } from './PublishCycle';
 import { t } from '../../i18n';
 
 type Group = 'voice' | 'layout';
@@ -189,6 +190,7 @@ export function ProfilePage() {
 
   return (
     <main className={ui.page}>
+      <div aria-hidden="true" className={ui.blobCorner} />
       <div className={ui.columnWide}>
         <h1 className={ui.title}>{t('프로필')}</h1>
 
@@ -240,6 +242,8 @@ export function ProfilePage() {
           <Count label={t('쓰다 만 글')} n={drafts} />
           <Count label={t('메모')} n={memoCount ?? undefined} />
         </div>
+
+        <PublishCycle />
 
         <section className={styles.tone} aria-labelledby="tone-title">
           <div className={styles.toneHead}>

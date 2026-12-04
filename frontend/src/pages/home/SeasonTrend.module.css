@@ -1,0 +1,64 @@
+/* 4. 계절 트렌드 (명세: design/DESIGN.md 5-2) */
+.controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: -6px 0 8px; }
+.sub { margin: 0; font-size: 13px; color: var(--ink); }
+.ctrl { display: flex; align-items: center; gap: 8px; }
+.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--fill); }
+.tabs button {
+  min-height: 34px; padding: 6px 14px; border: 0; border-radius: 999px; background: none;
+  font-size: 14px; font-weight: 500; color: var(--seg-ink); cursor: pointer;
+}
+.tabs button[aria-selected='true'] { background: var(--ink); color: var(--bg); font-weight: 700; }
+.tabs button:not([aria-selected='true']):hover { color: var(--ink); }
+.tabs button:focus-visible, .refresh:focus-visible { outline: none; box-shadow: var(--ring); }
+.refresh {
+  display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border: 0; border-radius: 50%;
+  background: var(--fill); color: var(--ink); cursor: pointer;
+}
+.refresh:hover { filter: brightness(0.96); }
+.refresh svg { transition: transform 0.5s; }
+
+/* 박스 전체: 흰 바탕 위 오른쪽 위 · 왼쪽 아래에 세이지 그린이 은은하게 번진다 (홈 화면과 같은 느낌) */
+.board { position: relative; overflow: hidden; isolation: isolate; }
+.board > * { position: relative; z-index: 1; }
+/* 제목 줄(ⓘ 말풍선)은 아래 줄 · 그래프보다 위에 그린다 */
+.board > :first-child { z-index: 3; }
+.board::before, .board::after { content: ''; position: absolute; z-index: 0; border-radius: 50%; pointer-events: none; }
+.board::before {
+  width: 60%; height: 80%; right: -18%; top: -22%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--sage) 70%, transparent), transparent);
+}
+.board::after {
+  width: 55%; height: 75%; left: -16%; bottom: -24%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--green-soft) 90%, transparent), transparent);
+}
+/* 스테이지: 600×500 좌표를 비율 그대로 늘린다 */
+.stage { position: relative; width: min(100%, 720px); aspect-ratio: 6 / 5; margin: 0 auto; font-family: var(--font-board); }
+.stage svg { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; }
+
+.node { cursor: default; animation: grow 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.ring, .edge { fill: none; stroke: var(--season-ring); stroke-width: 0.6; }
+.edge { animation: fade 0.6s ease-out both; }
+.kwText, .linkText { pointer-events: none; font-weight: 400; }
+.kwText { fill: var(--ink); letter-spacing: -0.02em; }
+.linkText { fill: var(--ink-2); }
+.empty { fill: var(--ink); font-size: 15px; }
+@keyframes grow { from { opacity: 0; transform: scale(0.75); } to { opacity: 1; transform: scale(1); } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+
+.tip {
+  position: absolute; z-index: 2; pointer-events: none; display: flex; flex-direction: column; gap: 2px;
+  padding: 7px 11px; border: 1px solid var(--line-input); border-radius: 10px; background: var(--bg);
+  font-size: 12px; color: var(--ink); white-space: nowrap; box-shadow: 0 4px 14px rgba(24, 24, 27, 0.06);
+}
+.tip b { font-weight: 700; }
+
+.legend { display: flex; align-items: center; gap: 16px; margin-top: 10px; font-size: 13px; color: var(--ink); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.keyKw, .keyLink { display: inline-block; border-radius: 50%; border: 1px solid var(--season-ring); }
+.keyKw { width: 16px; height: 12px; background: radial-gradient(ellipse, var(--season-node), var(--bg)); }
+.keyLink { width: 11px; height: 8px; background: radial-gradient(ellipse, color-mix(in srgb, var(--season-node), white 35%), var(--bg)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .node, .edge { animation: none; }
+  .refresh svg { transition: none; }
+}

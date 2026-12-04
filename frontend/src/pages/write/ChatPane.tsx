@@ -36,14 +36,10 @@ export function ChatPane({ ws, width, onSend, renderStarter, startPlaceholder }:
           </span>
           <span className={styles.chatName}>
             <strong>Bloex</strong>
-            {paused ? (
+            {/* 질문 중일 때는 상태 문구를 두지 않는다. 멈췄을 때만 알려 준다 */}
+            {paused && (
               <span className={styles.statusPaused}>
                 {state.finish_reason === 'complete' ? t('글 완성') : t('질문 멈춤 · 부탁만 들어요')}
-              </span>
-            ) : (
-              <span className={styles.status}>
-                <span aria-hidden="true" className={styles.statusDot} />
-                {t('질문하며 같이 쓰는 중')}
               </span>
             )}
           </span>

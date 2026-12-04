@@ -13,6 +13,7 @@
     POST /api/entry/check · register · login   블로그 ID + 비밀번호 4자리 (등록 여부, 비밀번호 정하기, 로그인)
     POST /api/entry/start, GET /api/entry, POST /api/entry/retry
     GET /api/entry/defaults, POST /api/entry/default           기본 문체 선택
+    GET /api/entry/publish-cycle                              내 발행 주기 (최근 글 30개, 프로필 화면)
     POST /api/auth/logout, GET /api/me                       세션 종료/복원
     GET /api/profile                                        적용 문체 프로필
     PUT  /api/profile/features  {summary, voice{..}, layout{..}}  말투·구조 직접 고치기 (보낸 항목만)
