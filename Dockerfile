@@ -2,9 +2,11 @@
 # 1) React 프론트엔드 빌드 → 2) FastAPI 서버가 API와 frontend/dist를 함께 제공
 
 FROM node:22-slim AS frontend
-WORKDIR /build
+WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
+# 프론트엔드가 ../../../extension/shared/content.js 를 import 하므로 같은 상대 위치에 둔다
+COPY extension/shared/ /build/extension/shared/
 COPY frontend/ ./
 RUN npx vite build
 
@@ -28,7 +30,7 @@ COPY rag/ rag/
 COPY prompts/ prompts/
 COPY db/ db/
 COPY entrypoint.sh ./
-COPY --from=frontend /build/dist frontend/dist
+COPY --from=frontend /build/frontend/dist frontend/dist
 
 RUN mkdir -p /app/data /app/uploads /app/logs /app/config \
   && chmod +x ./entrypoint.sh

@@ -11,7 +11,8 @@ server/.env
 .env
 db/raw
 db/crawler/monthly_posts
-extension
+extension/*
+!extension/shared
 design
 docs
 tests
