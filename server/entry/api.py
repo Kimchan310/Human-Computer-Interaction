@@ -1,10 +1,11 @@
-"""비밀번호 없는 진입 API. 블로그 ID는 사용자 소유권 확인에 절대 쓰지 않는다."""
+"""진입 API. 블로그 ID만으로는 이전 기록을 열지 않는다: 블로그 ID + 비밀번호 4자리(register/login)로만 연다.
+"ID 없이 진행하기"는 비밀번호 없는 탭 세션(start)."""
 from typing import Dict, Optional
 from uuid import UUID
 import threading
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from . import default_profiles, store
+from . import default_profiles, pin as pins, store
 from .crawler import EntryError, fetch_public_posts, normalize_blog_id, sufficient_posts
 from .. import storage
 from ..style_profile import extract_profile
@@ -13,6 +14,38 @@ from ..style_profile import extract_profile
 class StartRequest(BaseModel):
     request_id: UUID
     blog_id: Optional[str] = Field(default=None, max_length=100)
+
+
+class CheckRequest(BaseModel):
+    blog_id: str = Field(min_length=1, max_length=100)
+
+
+class RegisterRequest(BaseModel):
+    request_id: UUID
+    blog_id: str = Field(min_length=1, max_length=100)
+    pin: str = Field(min_length=1, max_length=10)
+
+
+class LoginRequest(BaseModel):
+    blog_id: str = Field(min_length=1, max_length=100)
+    pin: str = Field(min_length=1, max_length=10)
+
+
+EASY_PIN = '0000, 1234 같은 쉬운 번호는 쓸 수 없어요.'
+
+
+def limit(request: Request):
+    """IP 기준: 1분에 30번이 넘는 ID 확인·등록·로그인 요청은 막는다."""
+    host = request.client.host if request.client else 'unknown'
+    if not pins.limiter.allow(host):
+        raise HTTPException(429, '요청이 너무 많아요. 잠시 후 다시 시도해 주세요.')
+
+
+def blog_of(raw):
+    try:
+        return normalize_blog_id(raw)
+    except (EntryError, ValueError) as e:
+        raise HTTPException(400, str(e))
 
 
 class DefaultRequest(BaseModel):
@@ -113,6 +146,52 @@ def make_router(session_user, complete_json):
         state = store.resolve(user['id'])
         return {'token': storage.issue_token(user['id']), 'user': user,
                 'profile': storage.latest_profile(user['id']), 'entry': state}
+
+    def signed_in(user, tasks):
+        entry = store.entry_for(user['id'])
+        if entry['blog_id'] and entry['status'] != 'ready':
+            schedule(entry['blog_id'], tasks)
+        return {'token': storage.issue_token(user['id']), 'user': user,
+                'profile': storage.latest_profile(user['id']), 'entry': store.resolve(user['id'])}
+
+    @router.post('/check', dependencies=[Depends(limit)])
+    def check(req: CheckRequest):
+        """① ID 확인: 비밀번호가 정해진 ID인지만 알려 준다."""
+        blog_id = blog_of(req.blog_id)
+        return {'blog_id': blog_id, 'registered': store.is_registered(blog_id)}
+
+    @router.post('/register', dependencies=[Depends(limit)])
+    def register(req: RegisterRequest, tasks: BackgroundTasks):
+        """② 처음 쓰는 ID에 비밀번호 4자리를 정하고 바로 들어간다 (문체 분석 시작)."""
+        if req.request_id.version != 4:
+            raise HTTPException(400, '요청 번호를 다시 생성해 주세요.')
+        blog_id = blog_of(req.blog_id)
+        if not pins.valid_format(req.pin):
+            raise HTTPException(400, '비밀번호는 숫자 4자리로 정해 주세요.')
+        if pins.is_easy(req.pin):
+            raise HTTPException(400, EASY_PIN)
+        try:
+            user = store.register(str(req.request_id), blog_id, pins.hash_pin(req.pin))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        if user is None:
+            raise HTTPException(409, '이미 비밀번호가 정해진 블로그 ID예요. 비밀번호로 들어와 주세요.')
+        return signed_in(user, tasks)
+
+    @router.post('/login', dependencies=[Depends(limit)])
+    def login(req: LoginRequest, tasks: BackgroundTasks):
+        """③ ID + 비밀번호 확인 후 그 ID의 작업 공간(메모, 글, 문체)으로 들어간다.
+        틀리면 401 {message, remaining}, 잠기면 423 {message, locked_until(초 단위 시각)}."""
+        blog_id = blog_of(req.blog_id)
+        result, value = store.login(blog_id, req.pin if pins.valid_format(req.pin) else '')
+        if result == 'unknown':
+            raise HTTPException(404, '비밀번호가 정해지지 않은 블로그 ID예요.')
+        if result == 'locked':
+            raise HTTPException(423, {'message': '여러 번 틀려서 10분 뒤에 다시 시도할 수 있어요.', 'locked_until': value})
+        if result == 'wrong':
+            raise HTTPException(401, {'message': '비밀번호가 맞지 않아요. {n}번 더 틀리면 10분 동안 잠겨요.',
+                                      'remaining': value})
+        return signed_in(value, tasks)
 
     @router.get('')
     def status(user=Depends(session_user)):

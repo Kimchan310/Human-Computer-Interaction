@@ -3,9 +3,9 @@
  * 데이터는 분석 팀 결과(저장소 루트 zip)를 scripts/build_insight_data.py로 모은 insightData.json (집계 숫자만).
  * 1. 유형 분석: 음식 글이 어디서(장소) · 무엇을(음식) 다뤘는지 도넛 2개
  * 2. 키워드 분석: 트렌드 키워드를 골라 블로그 언급 비율과 검색 지수를 한 그래프에 (각각 최고 = 100으로 맞춰 모양 비교)
- * 3. 생명주기: 쇼핑 관심도가 정점의 20% 이상이던 기간을 키워드마다 막대로
+ * 3. 생명주기 타임라인: 쇼핑 관심도가 정점의 20% 이상이던 기간을 키워드마다 막대로
  */
-import { useEffect, useMemo, useRef, useState, } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import raw from './insightData.json';
 import styles from './Insight.module.css';
 import { t } from '../../i18n';
@@ -39,14 +39,24 @@ const data = raw as unknown as Data;
 
 /** '2026-03' → '26.03' */
 const ym = (m: string) => `${m.slice(2, 4)}.${m.slice(5, 7)}`;
+/** '2026-06' → '2026년 6월' (영어 'Jun 2026') */
+const yearMonth = (m: string) => t('{y}년 {m}', { y: m.slice(0, 4), m: t(MONTHS[Number(m.slice(5, 7)) - 1]) });
 const fmt = (n: number, d = 1) => (Number.isInteger(n) ? String(n) : n.toFixed(d));
 
+/** 키워드 분석에 보일 칩: 들어올 때(새로고침할 때)마다 무작위 4개 */
+const CHIP_COUNT = 4;
+function pickRandom(names: string[], n: number): string[] {
+  const xs = [...names];
+  for (let i = xs.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [xs[i], xs[j]] = [xs[j], xs[i]];
+  }
+  return xs.slice(0, n);
+}
+
 export function Insight() {
-  const [keyword, setKeyword] = useState(data.keywords[0]?.name ?? '');
-  const pickKeyword = (name: string) => {
-    setKeyword(name);
-    document.getElementById('insight-keyword')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  const [shown] = useState(() => pickRandom(data.keywords.map((k) => k.name), CHIP_COUNT));
+  const [keyword, setKeyword] = useState(() => shown[0] ?? '');
   // 내려오면 박스가 차례로 떠오른다 (data-reveal → "on"). 홈으로 올라가며 지운 뒤 다시 내려오면 또 떠오르도록 계속 지켜본다
   const rootRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -67,12 +77,13 @@ export function Insight() {
     <section id="insight" aria-label={t('분석')} className={styles.insight} ref={rootRef}>
       <div className={styles.inner}>
         <header className={styles.head} data-reveal="">
-          <h2 className={styles.title}>{t('분석 대시보드')}</h2>
+          {/* 웹 페이지 머리처럼: 질문 한 줄 제목 → 설명 */}
+          <h2 className={styles.title}>{t('올해 푸드 분야 네이버 메이트들의 글은 어땠을까요?')}</h2>
           <p className={styles.sub}>{t('네이버 푸드 블로그 글과 검색·쇼핑 데이터로 본 요즘 음식 글 흐름이에요.')}</p>
         </header>
         <Types />
-        <KeywordTrend name={keyword} onPick={setKeyword} />
-        <Lifecycle onPick={pickKeyword} />
+        <KeywordTrend name={keyword} names={shown} onPick={setKeyword} />
+        <Lifecycle />
       </div>
     </section>
   );
@@ -264,7 +275,7 @@ const Rr = 16;
 const TOP = 16;
 const BOT = 222;
 
-function KeywordTrend({ name, onPick }: { name: string; onPick: (name: string) => void }) {
+function KeywordTrend({ name, names, onPick }: { name: string; names: string[]; onPick: (name: string) => void }) {
   const k = data.keywords.find((x) => x.name === name) ?? data.keywords[0];
   const months = data.months;
   const [hover, setHover] = useState<number | null>(null);
@@ -278,12 +289,23 @@ function KeywordTrend({ name, onPick }: { name: string; onPick: (name: string) =
       return at;
     };
     const b = best(k.blog);
-    const p = best(k.bloggers);
     const s = best(k.search);
-    return { b, p, s, stage: stageOf(k.search, k.partial) };
+    return { b, s, stage: stageOf(k.search, k.partial) };
   }, [k]);
 
   if (!k) return null;
+  const chips = data.keywords.filter((x) => names.includes(x.name));
+  /** ←/→로 옆 키워드를 고르고 그 탭으로 포커스를 옮긴다 */
+  const moveTab = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const i = chips.findIndex((x) => x.name === k.name);
+    const next = chips[(i + (e.key === 'ArrowRight' ? 1 : chips.length - 1)) % chips.length];
+    if (!next) return;
+    const list = e.currentTarget; // 이벤트가 끝나면 currentTarget이 비므로 미리 잡아 둔다
+    onPick(next.name);
+    requestAnimationFrame(() => list.querySelector<HTMLButtonElement>(`[data-name="${CSS.escape(next.name)}"]`)?.focus());
+  };
   const n = months.length;
   const X = (i: number) => L + (i * (CW - L - Rr)) / (n - 1);
   const norm = (xs: (number | null)[]) => {
@@ -305,37 +327,43 @@ function KeywordTrend({ name, onPick }: { name: string; onPick: (name: string) =
   };
 
   return (
-    <article className={styles.box} id="insight-keyword" data-reveal="">
-      <div className={styles.boxHead}>
+    <article className={`${styles.box} ${styles.kwBox}`} id="insight-keyword" data-reveal="">
+      <div className={styles.infoHead}>
         <h3 className={styles.boxTitle}>{t('키워드 분석')}</h3>
-      </div>
-
-      <div role="group" aria-label={t('키워드 선택')} className={styles.chips}>
-        {data.keywords.map((x) => (
-          <button
-            key={x.name}
-            type="button"
-            aria-pressed={x.name === k.name}
-            className={[styles.chip, x.name === k.name ? styles.chipOn : '', x.recommended ? '' : styles.chipThin].join(' ')}
-            title={x.recommended ? t('추세를 읽을 만큼 언급이 많아요') : t('언급이 적어서 추세는 참고만 해 주세요')}
-            onClick={() => onPick(x.name)}
-          >
-            {x.name}
-          </button>
-        ))}
-      </div>
-      <p className={styles.chipNote}>
-        {t('진한 칩은 언급 블로거가 많아 추세를 읽을 만한 키워드, 연한 칩은 데이터가 적은 키워드예요.')}
-      </p>
-
-      <div className={styles.stats}>
-        <Stat label={t('블로그 언급 비율 최고')} value={stats.b >= 0 ? `${fmt(k.blog[stats.b] as number, 2)}%` : '—'} meta={stats.b >= 0 ? ym(months[stats.b]) : ''} />
-        <Stat
-          label={t('언급 블로거 최다')}
-          value={stats.p >= 0 ? t('{n}명', { n: k.bloggers[stats.p] as number }) : '—'}
-          meta={stats.p >= 0 ? `${ym(months[stats.p])} · ${t('전체 언급 글 {n}편', { n: k.blogPosts })}` : ''}
+        <HowToRead
+          lines={[
+            t('두 선은 각각 가장 높은 달을 100으로 맞춰 모양만 비교해요.'),
+            t('블로그 언급 비율은 그달 음식 글 중 이 키워드를 쓴 글의 비율이에요.'),
+            ...(k.partial.some(Boolean) ? [t('* 표시 달은 아직 다 모으지 못한 달이에요.')] : []),
+          ]}
         />
-        <Stat label={t('검색 지수 최고 (월평균)')} value={stats.s >= 0 ? fmt(k.search[stats.s] as number) : '—'} meta={stats.s >= 0 ? ym(months[stats.s]) : ''} />
+        <span className={styles.source}>{t('네이버 블로그 음식 글 · 데이터랩 통합검색 기준')}</span>
+      </div>
+
+      {/* 세그먼트 탭 (메모 화면과 같은 모양). 좌우 화살표로 옮겨 고른다 */}
+      <div role="tablist" aria-label={t('키워드 선택')} className={styles.seg} onKeyDown={moveTab}>
+        {chips.map((x) => {
+          const on = x.name === k.name;
+          return (
+            <button
+              key={x.name}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              tabIndex={on ? 0 : -1}
+              data-name={x.name}
+              className={[styles.segItem, on ? styles.segOn : '', x.recommended ? '' : styles.segThin].join(' ')}
+              onClick={() => onPick(x.name)}
+            >
+              {x.name}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className={`${styles.stats} ${styles.stats3}`}>
+        <Stat label={t('블로그 언급 비율 최고')} value={stats.b >= 0 ? `${fmt(k.blog[stats.b] as number, 2)}%` : '—'} meta={stats.b >= 0 ? yearMonth(months[stats.b]) : ''} />
+        <Stat label={t('검색 지수 최고 (월평균)')} value={stats.s >= 0 ? fmt(k.search[stats.s] as number) : '—'} meta={stats.s >= 0 ? yearMonth(months[stats.s]) : ''} />
         <Stat label={t('지금 단계')} value={t(stats.stage.label)} meta={t(stats.stage.why)} badge />
       </div>
 
@@ -377,7 +405,7 @@ function KeywordTrend({ name, onPick }: { name: string; onPick: (name: string) =
             <b>{ym(months[hover])}</b>
             <span>
               <i className={styles.keyBlog} />
-              {t('블로그 언급')} {k.blog[hover] == null ? t('데이터 없음') : `${fmt(k.blog[hover] as number, 2)}% · ${t('{n}명', { n: k.bloggers[hover] ?? 0 })}`}
+              {t('블로그 언급')} {k.blog[hover] == null ? t('데이터 없음') : `${fmt(k.blog[hover] as number, 2)}%`}
             </span>
             <span>
               <i className={styles.keySearch} />
@@ -396,10 +424,7 @@ function KeywordTrend({ name, onPick }: { name: string; onPick: (name: string) =
           {t('네이버 검색 지수')}
         </span>
       </div>
-      <p className={styles.foot}>
-        {t('두 값을 각각 최고 = 100으로 맞춰 모양만 비교해요. 블로그 언급 비율 = 그달 음식 글 중 이 키워드를 쓴 글의 비율.')}
-        {k.partial.some(Boolean) && ` ${t('* 표시 달은 아직 다 모으지 못한 달이에요.')}`}
-      </p>
+      {!k.recommended && <p className={styles.thinNote}>{t('언급한 블로거가 적어서 흐름이 정확하지 않을 수 있어요.')}</p>}
     </article>
   );
 }
@@ -421,104 +446,218 @@ function stageOf(search: (number | null)[], partial: boolean[]): { label: string
 }
 
 function Stat({ label, value, meta, badge }: { label: string; value: string; meta: string; badge?: boolean }) {
+  // "블로그 언급 비율 최고 0.58%"처럼 이름과 값을 한 줄에 같은 크기로, 아래 줄에 날짜·설명
   return (
     <div className={styles.stat}>
-      <span className={styles.statLabel}>{label}</span>
-      <span className={badge ? styles.statBadge : styles.statValue}>{value}</span>
+      <p className={styles.statHead}>
+        <span>{label}</span> {badge ? <span className={styles.statBadge}>{value}</span> : <b>{value}</b>}
+      </p>
       <span className={styles.statMeta}>{meta}</span>
     </div>
   );
 }
 
 /* ================================================================ 3. 생명주기 */
-function Lifecycle({ onPick }: { onPick: (name: string) => void }) {
-  const { items, range, finished, ongoing, leftCut } = data.lifecycle;
+/** 생명주기 타임라인: 막대 = 쇼핑 관심도가 정점의 20% 이상인 기간, 동그라미 = 정점. 막대는 누를 수 없다 (마우스를 올리면 설명만) */
+const MONTHS = ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'];
+const WEEK_NAMES = ['첫째 주', '둘째 주', '셋째 주', '넷째 주', '다섯째 주'];
+/** '2026-03-23' → '3월 넷째 주' (그달 몇째 주 = 날짜 ÷ 7 올림). 해가 다르면 앞에 '25년' 처럼 붙인다 */
+function weekOf(d: string, withYear = false): string {
+  const [y, m, day] = d.split('-').map(Number);
+  const w = t(WEEK_NAMES[Math.min(4, Math.ceil(day / 7) - 1)]);
+  // 달도 번역한다: '3월' → 영어 'Mar' (그래서 'Mar week 4')
+  const md = t('{m} {w}', { m: t(MONTHS[m - 1]), w });
+  return withYear ? t('{y}년 {md}', { y: String(y).slice(2), md }) : md;
+}
+
+/** ⓘ: 마우스를 올리거나 누르면 그래프 읽는 법이 작은 말풍선으로 뜬다 (생명주기 · 키워드 분석) */
+function HowToRead({ lines }: { lines: string[] }) {
+  const [open, setOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!pinned) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) {
+        setPinned(false);
+        setOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [pinned]);
+  return (
+    <span className={styles.infoWrap} ref={ref} onMouseEnter={() => setOpen(true)} onMouseLeave={() => !pinned && setOpen(false)}>
+      <button
+        type="button"
+        className={styles.infoBtn}
+        aria-label={t('이 그래프 읽는 법')}
+        aria-expanded={open}
+        onClick={() => {
+          setPinned(!pinned);
+          setOpen(!pinned);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => !pinned && setOpen(false)}
+      >
+        i
+      </button>
+      {open && (
+        <span className={styles.infoTip} role="tooltip">
+          <b>{t('이 그래프 읽는 법')}</b>
+          {lines.map((l) => (
+            <span key={l}>{l}</span>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Lifecycle() {
+  const { items, range, finished } = data.lifecycle;
+  const [hover, setHover] = useState<string | null>(null);
+  /** 툴팁 자리: 커서 바로 옆 (막대 칸 기준 px). 오른쪽에 자리가 없으면 커서 왼쪽에. 키보드 포커스면 null → 정점 옆 */
+  const [cursor, setCursor] = useState<{ x: number; y: number; w: number } | null>(null);
+  const follow = (e: ReactMouseEvent<HTMLElement>) => {
+    const r = (e.currentTarget.parentElement as HTMLElement).getBoundingClientRect();
+    setCursor({ x: e.clientX - r.left, y: e.clientY - r.top, w: r.width });
+  };
   const t0 = Date.parse(range[0]);
   const t1 = Date.parse(range[1]);
   const at = (d: string) => ((Date.parse(d) - t0) / (t1 - t0)) * 100;
-  const known = new Set(data.keywords.map((k) => k.name));
-  // 눈금: 두 달마다 1일
+  // 눈금: 홀수 달(1·3·5·7·9·11월) 1일, 범위 안에 있는 것만
   const ticks: string[] = [];
-  for (let d = new Date(t0); d.getTime() <= t1; d = new Date(d.getFullYear(), d.getMonth() + 2, 1)) {
-    const first = new Date(d.getFullYear(), d.getMonth() + (d.getDate() > 1 ? 1 : 0), 1);
-    if (first.getTime() <= t1) ticks.push(`${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}-01`);
+  for (let d = new Date(new Date(t0).getFullYear(), 0, 1); d.getTime() <= t1; d = new Date(d.getFullYear(), d.getMonth() + 2, 1)) {
+    if (d.getTime() >= t0) ticks.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`);
   }
+  const grid = ticks.map((d) => <span key={d} className={styles.tlGrid} style={{ left: `${at(d)}%` }} aria-hidden="true" />);
 
   return (
     <article className={styles.box} data-reveal="">
-      <div className={styles.boxHead}>
-        <h3 className={styles.boxTitle}>{t('생명주기')}</h3>
-        <p className={styles.boxSub}>{t('네이버 쇼핑 관심도가 정점의 20% 이상이던 기간 · 주 단위')}</p>
+      <div className={styles.infoHead}>
+        <h3 className={styles.boxTitle}>{t('생명주기 타임라인')}</h3>
+        <HowToRead
+          lines={[
+            t('막대는 쇼핑 관심도가 정점의 20% 이상이었던 기간이에요.'),
+            t('동그라미는 쇼핑 관심도가 가장 높았던 주예요.'),
+          ]}
+        />
+        <span className={styles.source}>{t('네이버 데이터랩 쇼핑인사이트 기준')}</span>
       </div>
 
-      <div className={styles.stats}>
-        <Stat label={t('평균 유행 기간 (끝난 키워드)')} value={t('{n}주', { n: fmt(finished.avg) })} meta={t('끝난 키워드 {n}개 기준', { n: finished.n })} />
-        <Stat label={t('가장 길었던 유행')} value={t('{n}주', { n: finished.longest[1] })} meta={finished.longest[0]} />
-        <Stat label={t('가장 짧았던 유행')} value={t('{n}주', { n: finished.shortest[1] })} meta={finished.shortest[0]} />
-        <Stat label={t('아직 유행 중')} value={t('{n}개', { n: ongoing })} meta={t('데이터 끝까지 이어진 키워드')} />
+      <div className={styles.tlStats}>
+        <div>
+          <p>
+            <span>{t('평균 지속')}</span> <b>{t('{n}주', { n: fmt(finished.avg) })}</b>
+          </p>
+          <span>{t('끝난 {n}개 기준', { n: finished.n })}</span>
+        </div>
+        <div>
+          <p>
+            <span>{t('가장 길었던 키워드')}</span> <b>{t('{n}주', { n: finished.longest[1] })}</b>
+          </p>
+          <span>{finished.longest[0]}</span>
+        </div>
+        <div>
+          <p>
+            <span>{t('가장 짧았던 키워드')}</span> <b>{t('{n}주', { n: finished.shortest[1] })}</b>
+          </p>
+          <span>{finished.shortest[0]}</span>
+        </div>
       </div>
 
       <div className={styles.timeline}>
-        <div className={styles.tlAxis} aria-hidden="true">
-          {ticks.map((d) => (
-            <span key={d} style={{ left: `${at(d)}%` }}>
-              {ym(d)}
-            </span>
-          ))}
-        </div>
         {items.map((x) => {
           const left = Math.max(0, at(x.start));
-          const width = Math.max(1.2, at(x.end) - left);
-          const tip = `${x.name} · ${t('시작 {a} · 정점 {b} · 끝 {c}', { a: x.start, b: x.peak, c: x.end })}`;
+          const width = Math.max(1.2, Math.min(100, at(x.end)) - left);
+          const yearly = x.start.slice(0, 4) !== x.end.slice(0, 4);
+          const weeks = x.ongoing ? t('{n}주+', { n: x.weeks }) : t('{n}주', { n: x.weeks });
+          const from = x.leftCut ? t('{w} 전부터 이어짐', { w: weekOf(x.start, yearly) }) : t('{w} 시작', { w: weekOf(x.start, yearly) });
+          const to = x.ongoing ? t('아직 진행 중') : t('{w} 끝', { w: weekOf(x.end, yearly) });
+          const peak = t('정점 {w}', { w: weekOf(x.peak, yearly) });
+          const on = hover === x.name;
           return (
-            <div key={x.name} className={styles.tlRow}>
-              {known.has(x.name) ? (
-                <button type="button" className={styles.tlNameBtn} onClick={() => onPick(x.name)} title={t('키워드 분석에서 보기')}>
-                  {x.name}
-                </button>
-              ) : (
-                <span className={styles.tlName}>{x.name}</span>
-              )}
+            <div key={x.name} className={on ? `${styles.tlRow} ${styles.tlRowOn}` : styles.tlRow}>
+              <span className={styles.tlName}>{x.name}</span>
               <div className={styles.tlTrack}>
-                {ticks.map((d) => (
-                  <span key={d} className={styles.tlGrid} style={{ left: `${at(d)}%` }} aria-hidden="true" />
-                ))}
+                {grid}
                 <span
+                  role="img"
+                  tabIndex={0}
                   className={[styles.tlBar, x.ongoing ? styles.tlOngoing : '', x.leftCut ? styles.tlCut : ''].join(' ')}
                   style={{ left: `${left}%`, width: `${width}%` }}
-                  title={tip}
+                  aria-label={`${x.name} · ${weeks}. ${from}, ${to}, ${peak}`}
+                  onMouseEnter={(e) => {
+                    follow(e);
+                    setHover(x.name);
+                  }}
+                  onMouseMove={follow}
+                  onMouseLeave={() => {
+                    setHover(null);
+                    setCursor(null);
+                  }}
+                  onFocus={() => setHover(x.name)}
+                  onBlur={() => setHover(null)}
                 >
                   <span className={styles.tlPeak} style={{ left: `${((at(x.peak) - left) / width) * 100}%` }} aria-hidden="true" />
+                  {x.ongoing && <span className={styles.tlMore} aria-hidden="true" />}
+                  <span className={styles.tlLabel} aria-hidden="true">{weeks}</span>
                 </span>
-                <span className={styles.tlLabel} style={x.ongoing ? { right: 0 } : { left: `calc(${left + width}% + 8px)` }}>
-                  {x.ongoing ? t('진행 중 · {n}주 이상', { n: x.weeks }) : t('{n}주', { n: x.weeks })}
-                </span>
+                {on && (
+                  // 커서 바로 오른쪽 아래에 뜬다. 오른쪽에 자리가 없으면 커서 왼쪽에
+                  <div
+                    className={styles.tlTip}
+                    style={
+                      cursor
+                        ? cursor.x > cursor.w - 240
+                          ? { right: cursor.w - cursor.x + 14, top: cursor.y + 14 }
+                          : { left: cursor.x + 14, top: cursor.y + 14 }
+                        : { left: `calc(${at(x.peak)}% + 14px)`, top: 'calc(50% + 10px)' }
+                    }
+                    aria-hidden="true"
+                  >
+                    <b>{x.name} · {weeks}</b>
+                    <span>{from}</span>
+                    <span>{to}</span>
+                    <span>{peak}</span>
+                  </div>
+                )}
               </div>
             </div>
           );
         })}
+        <div className={styles.tlRow} aria-hidden="true">
+          <span />
+          <div className={`${styles.tlTrack} ${styles.tlAxis}`}>
+            {ticks.map((d) => (
+              <span key={d} style={{ left: `${at(d)}%` }}>
+                {ym(d)}
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
-      <div className={styles.legendLine}>
+
+      <div className={styles.tlLegend}>
         <span>
           <i className={styles.keyDone} />
-          {t('끝난 유행')}
+          {t('끝남')}
         </span>
         <span>
           <i className={styles.keyOngoing} />
-          {t('아직 유행 중')}
-        </span>
-        <span>
-          <i className={styles.keyCut} />
-          {t('데이터 시작 전부터 있던 유행 ({n}개)', { n: leftCut })}
+          {t('진행 중')}
         </span>
         <span>
           <i className={styles.keyPeak} />
           {t('정점')}
         </span>
       </div>
-      <p className={styles.foot}>
-        {t('평균·최장·최단은 데이터 안에서 시작과 끝이 모두 보인 키워드만 셌어요. 이름을 누르면 키워드 분석에서 볼 수 있어요.')}
-      </p>
+      <p className={styles.tlFoot}>{t('진행 중이거나 시작이 잘린 키워드는 평균에서 뺐어요.')}</p>
     </article>
   );
 }

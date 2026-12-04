@@ -16,10 +16,13 @@ export const LLM_TIMEOUT_MS = 150_000;
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  /** 서버가 detail을 객체로 보낸 경우 (예: 로그인 {message, remaining, locked_until}) */
+  readonly detail: Record<string, unknown> | null;
+  constructor(message: string, status: number, detail: Record<string, unknown> | null = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -78,6 +81,11 @@ export async function request<T>(path: string, opts: RequestOptions = {}): Promi
   if (!res.ok) {
     if (res.status === 401 && token) onUnauthorized?.();
     const detail = data && typeof data === 'object' && 'detail' in data ? (data as { detail: unknown }).detail : null;
+    if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
+      const d = detail as Record<string, unknown>;
+      const msg = typeof d.message === 'string' ? t(d.message, { n: String(d.remaining ?? '') }) : t('요청이 실패했어요 ({n})', { n: res.status });
+      throw new ApiError(msg, res.status, d);
+    }
     throw new ApiError(typeof detail === 'string' ? t(detail) : t('요청이 실패했어요 ({n})', { n: res.status }), res.status);
   }
   return data as T;

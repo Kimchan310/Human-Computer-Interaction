@@ -17,6 +17,11 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "frontend/src/pages/home/insightData.json"
 
 
+
+# 생명주기에 보여 줄 키워드 (쇼핑 데이터가 있는 9개만. 나머지는 막대까지 모두 뺀다)
+LIFECYCLE_KEYWORDS = {"두바이쫀득쿠키", "창억떡", "볶음너구리", "촉촉한황치즈칩", "불닭볶음탕면",
+                      "바위굴", "단백질바", "초코바게트", "미니마카롱"}
+
 def read_zip_json(zip_name: str, suffix: str):
     with zipfile.ZipFile(ROOT / zip_name) as z:
         for info in z.infolist():
@@ -64,14 +69,13 @@ def trends():
         "name": x["키워드"],
         "start": x["시작"], "peak": x["정점"], "end": x["종료"],
         "weeks": x["지속_주"], "ongoing": x["진행중"], "leftCut": x["좌측잘림"],
-    } for x in d["shopping_lifecycle_20pct"]]
+    } for x in d["shopping_lifecycle_20pct"] if x["키워드"] in LIFECYCLE_KEYWORDS]
     life.sort(key=lambda x: x["start"])
-    s = d["shopping_summary_20pct"]
-    done = s["완결(진행중·좌측잘림 제외)"]
-    durations = {x["name"]: x["weeks"] for x in life}
-    finished = s["완결_키워드"]
-    longest = max(finished, key=lambda n: durations.get(n, 0))
-    shortest = min(finished, key=lambda n: durations.get(n, 10**9))
+    # 완결 = 진행 중도 아니고 시작이 데이터 경계에서 잘리지도 않은 키워드 (지속 기간을 정확히 알 수 있는 것만)
+    finished = [x for x in life if not x["ongoing"] and not x["leftCut"]]
+    longest = max(finished, key=lambda x: x["weeks"])
+    shortest = min(finished, key=lambda x: x["weeks"])
+    avg = round(sum(x["weeks"] for x in finished) / len(finished), 1)
     return {
         "periods": {"blog": d["meta"]["기간"]["블로그"], "search": d["meta"]["기간"]["검색"]},
         "months": months,
@@ -79,9 +83,9 @@ def trends():
         "lifecycle": {
             "items": life,
             "range": ["2025-11-03", "2026-11-23"],
-            "finished": {"n": done["n"], "avg": done["평균_주"], "longest": [longest, durations[longest]], "shortest": [shortest, durations[shortest]]},
-            "ongoing": s["진행중_수"],
-            "leftCut": s["좌측잘림_수"],
+            "finished": {"n": len(finished), "avg": avg, "longest": [longest["name"], longest["weeks"]], "shortest": [shortest["name"], shortest["weeks"]]},
+            "ongoing": sum(x["ongoing"] for x in life),
+            "leftCut": sum(x["leftCut"] for x in life),
         },
     }
 

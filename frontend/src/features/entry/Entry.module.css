@@ -1,7 +1,8 @@
 /* 시작 화면 (DESIGN.md 5-1): 사이드바 없이 가운데, 홈 첫 화면과 같은 세이지 번짐 */
+/* 로고는 모든 단계에서 같은 자리: 가운데 정렬 대신 위에서 고정 거리로 두고, 칸이 열리면 아래로만 늘어난다 */
 .page {
-  position: relative; min-height: 100vh; overflow: hidden; padding: 48px 16px;
-  display: flex; align-items: center; justify-content: center;
+  position: relative; min-height: 100vh; overflow: hidden; padding: max(48px, calc(50vh - 210px)) 16px 48px;
+  display: flex; align-items: flex-start; justify-content: center;
 }
 .blobA { position: absolute; width: 560px; height: 420px; right: 6%; top: 12%; border-radius: 50%; background: var(--sage); filter: blur(110px); opacity: 0.8; pointer-events: none; }
 .blobB { position: absolute; width: 520px; height: 400px; left: 4%; top: 46%; border-radius: 50%; background: var(--green-soft); filter: blur(100px); opacity: 0.95; pointer-events: none; }
@@ -28,6 +29,18 @@
 .blog span { font-size: 15px; color: var(--muted); white-space: nowrap; }
 .blog input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font-size: 15px; outline: none; }
 .blog input::placeholder { color: var(--muted); }
+/* 비밀번호 4자리 칸: 아이디 칸과 같은 알약 */
+.pin {
+  width: 100%; height: 48px; padding: 0 20px; border: 1px solid var(--line-input); border-radius: 999px;
+  background: var(--bg); box-shadow: var(--shadow-input); font-size: 15px; letter-spacing: 0.3em; outline: none;
+  transition: box-shadow 0.25s, border-color 0.25s;
+}
+.pin::placeholder { color: var(--muted); letter-spacing: -0.015em; }
+.pin:focus { border-color: var(--green-focus); box-shadow: var(--ring); }
+.pin:disabled { background: var(--fill); color: var(--disabled-ink); }
+.pinBad, .pinBad:focus { border-color: var(--danger-soft); }
+.pinLead { margin: 6px 8px 0; font-size: 14px; font-weight: 500; color: var(--ink); }
+.pinError { margin: 0 8px; font-size: 13px; line-height: 1.6; color: var(--danger); }
 .note { margin: 4px 8px 0; text-align: center; font-size: 12px; line-height: 1.6; color: var(--muted); }
 .error { margin: 4px 0 0; text-align: center; font-size: 13px; line-height: 1.6; color: var(--danger); }
 .notice { margin: 0; text-align: center; font-size: 14px; line-height: 1.6; color: var(--ink-2); }

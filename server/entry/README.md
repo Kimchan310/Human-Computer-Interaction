@@ -4,7 +4,7 @@
 
 React/TypeScript/Vite 프론트엔드와 FastAPI/SQLite 백엔드의 기존 사용자별 소유권을 재사용한다. 이메일·비밀번호 가입/로그인, 공유 데모 로그인, 비밀번호 변경·계정 삭제·블로그 변경 API는 제거했다. `/login`은 이제 블로그 ID 진입 화면이고 `/signup`은 그 화면으로 이동한다. 네이버 OAuth는 사용하지 않는다.
 
-블로그 ID는 공개 문체 조회 키이자 계정 키다. 같은 ID를 다시 입력하면 (다른 브라우저·주소여도) 그 ID로 가장 최근에 만든 내부 사용자를 이어 쓰고 새 세션 토큰만 받는다. 그래서 ID를 아는 사람은 그 계정의 글·메모·사진을 볼 수 있다 — 로컬·내부 테스트용 결정이며, 외부에 배포하려면 다시 본인 확인을 붙여야 한다. 초안·메모·사진 등은 계속 기존 user_id 기반 접근 제어를 따른다. 토큰은 sessionStorage에만 저장되며 새로고침 시 복원되고, 세션 종료 시 폐기된다. 서버 연결 실패 시에는 토큰을 삭제하지 않고 세션 복원을 재시도한다. 기존 계정 데이터는 삭제하지 않지만 이전 로그인 방식으로 접근하는 기능은 제공하지 않는다.
+블로그 ID는 공개 문체 조회 키이고, **이전 기록은 블로그 ID + 비밀번호 4자리로만 연다**(`entry_credentials`, 아래 "비밀번호 4자리"). 비밀번호 없이 `/start`에 블로그 ID를 넣으면 늘 새 작업 공간이 생기고(문체 캐시는 다시 씀) 이전 기록은 열리지 않는다. 초안·메모·사진 등은 계속 기존 user_id 기반 접근 제어를 따른다. 토큰은 sessionStorage에만 저장되며 새로고침 시 복원되고, 세션 종료 시 폐기된다. 서버 연결 실패 시에는 토큰을 삭제하지 않고 세션 복원을 재시도한다. 기존 계정 데이터는 삭제하지 않지만 이전 로그인 방식으로 접근하는 기능은 제공하지 않는다.
 
 글 생성·질문·경험 추출·평가·차별성 분석·이미지 처리·내보내기 내부 로직은 바꾸지 않았다. 프로필을 기존 `style_profiles`에 세션별 사본으로 적용하여 `storage.latest_profile(user_id, ready_only=True)`를 사용하는 기존 소비자에 그대로 전달한다. 프로필 화면에서 직접 고친 말투는 그 세션에만 적용되며 공개 캐시나 기본 데이터 원본을 바꾸지 않는다. 공개 캐시를 임의로 재분석/덮어쓰는 동작 대신 프로필 화면은 조회·세션별 편집을 제공한다.
 
@@ -18,6 +18,14 @@ React/TypeScript/Vite 프론트엔드와 FastAPI/SQLite 백엔드의 기존 사�
 
 최소 분석 기준은 신규 진입 어댑터에만 둔다: 마커를 제외한 텍스트 100자 이상인 글이 2개 이상이며 합계 500자 이상. `crawler.sufficient_posts`에서 정책을 조정할 수 있다. 수집 대상 중 한 글이라도 본문 확인/수집에 실패하면 성공한 일부만으로 글 부족을 판정하지 않고 수집 오류로 처리한다. 기존 수집기와 분석 프롬프트는 수정하지 않았다.
 
+## 비밀번호 4자리 (`pin.py`, `store.register` · `store.login`)
+
+- 저장은 bcrypt 해시만 한다(`server/requirements.txt`에 `bcrypt`). 평문 저장 금지.
+- 쉬운 번호는 서버에서도 막는다: 같은 숫자 4개(0000~9999), 연속 숫자(0123~6789, 9876~3210).
+- ID 기준 5번 틀리면 10분 잠금(`MAX_FAILS`, `LOCK_SECONDS`). 잠긴 동안에는 맞는 번호여도 열지 않는다. 맞으면 틀린 횟수를 지운다. 잠금이 풀리면 처음부터 센다.
+- IP 기준: check · register · login을 합쳐 1분에 30번이 넘으면 429(`pin.limiter`, 서버 메모리 기준이라 서버를 여러 대 띄우면 따로 센다).
+- 비밀번호 4자리는 경우의 수가 1만 개뿐이라, DB 파일이 새면 해시를 풀 수 있다. 실제 보호는 잠금과 IP 제한이다.
+
 ## DB (APP_DB의 기존 SQLite 파일)
 
 기존 테이블을 삭제하거나 컬럼을 변경하지 않는다. 앱 시작 시 다음 테이블을 추가한다.
@@ -27,6 +35,7 @@ React/TypeScript/Vite 프론트엔드와 FastAPI/SQLite 백엔드의 기존 사�
 | `blog_style_cache` | `blog_id PRIMARY KEY`, `profile` JSON(features/examples/post_count), `created_at`, `updated_at`. 성공한 개인 문체만 영구 저장 |
 | `blog_style_jobs` | `blog_id PRIMARY KEY`, 작업 `generation`, `status`, `error`, `started_at`. 분석 중복 방지와 오류·재시도 상태 |
 | `entry_sessions` | `user_id PRIMARY KEY`, `request_id UNIQUE`, `blog_id`, `source`(personal/default), `status`. 작업 세션과 선택 문체 연결 |
+| `entry_credentials` | `blog_id PRIMARY KEY`, `user_id`, `pin_hash`(bcrypt), `failed`(틀린 횟수), `locked_until`(잠금 해제 시각, 초), `created_at`. 블로그 ID + 비밀번호 4자리 |
 
 기존 `users`에 내부 작업 공간 행을 만들되 사용자에게 이메일/비밀번호를 받지 않는다. 기존 NOT NULL 컬럼 호환용 내부 식별자와 인증 불가능한 `!` 표식을 저장한다. 기존 `auth_tokens`는 비밀 세션 토큰 용도로 재사용한다. 기본 프로필은 세션별 `style_profiles` 사본에만 저장하며 `blog_style_cache`에 쓰지 않는다.
 
@@ -56,7 +65,11 @@ React/TypeScript/Vite 프론트엔드와 FastAPI/SQLite 백엔드의 기존 사�
 
 ## API
 
-- `POST /api/entry/start`: `{request_id: UUID v4, blog_id: string | null}` → token/user/profile/entry
+- `POST /api/entry/check`: `{blog_id}` → `{blog_id(정규화), registered}`
+- `POST /api/entry/register`: `{request_id, blog_id, pin}` → token/user/profile/entry. 이미 등록된 ID 409, 쉬운 번호·형식 오류 400
+- `POST /api/entry/login`: `{blog_id, pin}` → token/user/profile/entry. 틀림 401 `{message, remaining}`, 잠김 423 `{message, locked_until}`, 미등록 404
+- 위 셋은 IP 기준 1분 30번 제한(429)
+- `POST /api/entry/start`: `{request_id: UUID v4, blog_id: string | null}` → token/user/profile/entry (ID 없이 진행하기. 블로그 ID를 넣어도 이전 기록은 열지 않음)
 - `GET /api/entry`: 현재 토큰의 진행 상태 및 적용 프로필
 - `POST /api/entry/retry`: 실패한 현재 블로그 분석 재시도
 - `GET /api/entry/defaults`: 선택 가능한 기본 프로필 카드 메타데이터

@@ -10,6 +10,7 @@
     DEMO_MODE=1은 글쓰기만 모의 실행한다. 신규 개인 문체 생성에는 실제 LLM 설정이 필요하다.
 
 주요 API (문체 선택 후 Authorization: Bearer <token>)
+    POST /api/entry/check · register · login   블로그 ID + 비밀번호 4자리 (등록 여부, 비밀번호 정하기, 로그인)
     POST /api/entry/start, GET /api/entry, POST /api/entry/retry
     GET /api/entry/defaults, POST /api/entry/default           기본 문체 선택
     POST /api/auth/logout, GET /api/me                       세션 종료/복원
