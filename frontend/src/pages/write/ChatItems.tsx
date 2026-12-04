@@ -1,4 +1,4 @@
-/** 대화 목록의 메시지 종류 (SPEC 5-1): 내 말풍선, Bloex 질문 카드, 진행 표시, 결과 카드, 일반 안내 */
+/** 대화 목록의 메시지 종류 (DESIGN.md 5-5): 내 말풍선, Bloex 질문 카드, 진행 표시, 결과 카드, 일반 안내 */
 import { useState, type ReactNode } from 'react';
 import type { Starter, ViewItem } from '../../api/convert';
 import { Feature } from '../../components/Feature';

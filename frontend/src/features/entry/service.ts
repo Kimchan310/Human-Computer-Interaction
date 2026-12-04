@@ -16,3 +16,5 @@ export const getEntry = () => request<EntryResult>('/api/entry');
 export const retryEntry = () => request<EntryResult>('/api/entry/retry', { method: 'POST' });
 export const getDefaultProfiles = () => request<{ profiles: DefaultProfileCard[] }>('/api/entry/defaults');
 export const selectDefaultProfile = (id: string) => request<EntryResult>('/api/entry/default', { method: 'POST', body: { profile_id: id } });
+/** 프로필 > [문체 바꾸기]: 기본 문체를 쓰는 사람만 다른 기본 문체로 바꾼다 (server/entry/api.py) */
+export const changeDefaultProfile = (id: string) => request<EntryResult>('/api/entry/default/change', { method: 'POST', body: { profile_id: id } });

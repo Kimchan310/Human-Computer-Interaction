@@ -8,7 +8,7 @@ import { t } from '../i18n';
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
 export const SLOW_MS = 10_000;
-/** SPEC은 60초에 오류로 처리하라고 하지만, 새 글의 첫 답은 서버에서 50~70초 걸린다(비슷한 글 검색·분석).
+/** 일반 요청은 60초에 오류로 처리하지만 (DESIGN.md 7-3), 새 글의 첫 답은 서버에서 50~70초 걸린다(비슷한 글 검색·분석).
  *  60초에 끊으면 서버는 답을 저장했는데 화면은 실패로 보여서, AI 요청은 150초까지 기다리고 60초에 안내만 한다. */
 export const VERY_SLOW_MS = 60_000;
 export const TIMEOUT_MS = 60_000;

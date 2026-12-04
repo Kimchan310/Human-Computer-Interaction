@@ -1,6 +1,6 @@
 /**
  * 시작 화면 (/login): 네이버 블로그 ID로 문체를 준비하거나, ID 없이 기본 문체를 고른다.
- * 모양은 DESIGN.md 6장: 사이드바 없이 가운데, 홈 첫 화면과 같은 세이지 번짐, 알약 입력칸.
+ * 모양은 DESIGN.md 5-1: 사이드바 없이 가운데, 홈 첫 화면과 같은 세이지 번짐, 알약 입력칸.
  */
 import { t, useLang } from '../../i18n';
 import { useEffect, useRef, useState, type FormEvent } from 'react';

@@ -1,7 +1,7 @@
 # 백엔드에 있으면 좋을 API
 
 프런트는 백엔드(`server/`, `prompts/`, `rag/`, `db/`)를 고치지 않는다 (아래 '이미 추가한 API'만 예외). 아래 API가 생기면 `src/features.ts`에서 해당 스위치를 켜면 된다.
-수정 크기가 작은 것부터 정렬했다 (SPEC 12-5).
+수정 크기가 작은 것부터 정렬했다 (`design/DESIGN.md` 7-4).
 
 | 기능 스위치 | 수정 크기 | 고칠 곳 | 필요한 요청 / 응답 | 비고 |
 |---|---|---|---|---|
@@ -9,7 +9,7 @@
 | `myStory` | 작음 | `server/metrics.py` `compute_metrics` | `metrics.sentences: [{index, text, label}]` 또는 `distinct_sentences: string[]` | 서버는 문장별 판정을 이미 하고 버림. 돌려주기만 하면 형광펜·"N곳"이 됨 |
 | 완성 표시 · 글 삭제 | 작음 | `server/app.py`, `server/storage.py` | `POST /api/sessions/{id}/done`, `DELETE /api/sessions/{id}`, 목록에 `status`, 첫 문단 | 지금 완성 여부는 브라우저에만 저장 (다른 기기에서는 모름) |
 | `memoToPost` (메모 연결) | 작음 | `server/app.py` | 세션 목록·상태에 `memo_id` | 지금은 메모를 첫 답으로 보내서 "글 씀" 표시는 브라우저에만 |
-| `memoClassify` | 작음 | 새 API + 프롬프트 (`server/app.py`, `prompts/`) | 메모 저장/수정 시 키워드 2~3개와 분류(place / menu / moment / feel) 추출, 기존 키워드 목록과 맞추기 · 요청: `{ text, existingKeywords[] }` 응답: `{ keywords: [{ word, cat }] }` | 글감 지도·해시태그. blow 디자인(`design/blow/DESIGN.md`)의 메모 화면에는 지도가 없어서 지금 프런트에서는 쓰지 않음 |
+| `memoClassify` | 작음 | 새 API + 프롬프트 (`server/app.py`, `prompts/`) | 메모 저장/수정 시 키워드 2~3개와 분류(place / menu / moment / feel) 추출, 기존 키워드 목록과 맞추기 · 요청: `{ text, existingKeywords[] }` 응답: `{ keywords: [{ word, cat }] }` | 글감 지도·해시태그. 메모 화면(`design/DESIGN.md` 5-7)에는 지도가 없어서 지금 프런트에서는 쓰지 않음 |
 | CORS | 작음 | `server/app.py` | 배포 주소를 `allow_origins`에 | 지금은 `localhost:3000`만 허용. 개발 중엔 Vite 프록시, 배포 땐 같은 주소에서 내보내거나 프록시로 해결 |
 | (성능) 첫 답 시간 | 작음~중간 | `server/question_loop.py` Step 3 | — | 새 글의 첫 답이 50~70초 걸림 (참고 글 10편 측면 추출). 글 길이를 줄이거나 문서 수를 줄이면 빨라짐. 프런트는 150초까지 기다림 |
 | `postType` | 작음~중간 | `prompts/question_loop/step1_query.md`, `SessionState` | Step 1 출력에 `post_type: 'single' \| 'course' \| 'product'`, 바꾸는 `PUT /api/sessions/{id}/post_type` | 고르면 질문 방향이 바뀌어야 함 |

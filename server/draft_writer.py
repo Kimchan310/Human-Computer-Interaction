@@ -2,7 +2,7 @@
 실시간 글 갱신: 대화 + 현재 글(잠긴 문단 포함) + 문체 프로필 → 새 글
 
 "사용자가 고친 부분은 절대 다시 수정하지 않는다"는 프롬프트에만 맡기지 않고
-merge_draft()가 코드로 보장한다:
+merge_draft()가 코드로 보장한다 (예외: 사용자가 대화로 그 문단을 고쳐 달라고 직접 부탁한 경우, apply_edit_output):
   - 잠긴 문단은 LLM 출력과 상관없이 원문 그대로 다시 넣는다.
   - LLM이 빠뜨린 잠긴 문단은 원래 앞 문단 뒤에 다시 끼워 넣는다.
   - 잠긴 문단끼리의 순서는 원래 순서를 지킨다.
@@ -65,11 +65,12 @@ def drop_title_repeat(title: str, blocks: list[Block]) -> list[Block]:
     return blocks
 
 
-def merge_draft(current: Article, output: dict) -> Article:
-    """LLM은 글 블록만 다룬다. 사진 블록은 글을 병합한 뒤 원래 자리(바로 앞 블록 뒤)에 다시 넣는다."""
+def merge_draft(current: Article, output: dict, edit_request: bool = False, removed: Optional[set] = None) -> Article:
+    """LLM은 글 블록만 다룬다. 사진 블록은 글을 병합한 뒤 원래 자리(바로 앞 블록 뒤)에 다시 넣는다.
+    edit_request=True: 사용자가 대화로 직접 부탁한 수정. 부탁이 가리킨 잠긴 문단은 고치거나(removed에 있으면) 뺄 수 있다."""
     text_only = Article(title=current.title, title_locked=current.title_locked,
                         blocks=current.text_blocks(), deleted_texts=list(current.deleted_texts))
-    merged = _merge_text(text_only, output)
+    merged = _merge_text(text_only, output, edit_request, removed or set())
     merged.blocks = reinsert_image_blocks(current.blocks, merged.blocks)
     return merged
 
@@ -91,7 +92,8 @@ def reinsert_image_blocks(original: list[Block], result: list[Block]) -> list[Bl
     return result
 
 
-def _merge_text(current: Article, output: dict) -> Article:
+def _merge_text(current: Article, output: dict, edit_request: bool = False, removed: Optional[set] = None) -> Article:
+    removed = removed or set()
     locked = {b.id: b for b in current.blocks if b.locked}
     existing = {b.id for b in current.blocks}
     result: list[Block] = []
@@ -101,7 +103,11 @@ def _merge_text(current: Article, output: dict) -> Article:
         bid, text = item.get("id", ""), (item.get("text") or "").strip()
         if bid in locked:
             if bid not in used:
-                result.append(locked[bid].model_copy())
+                # 사용자가 대화로 이 문단을 고쳐 달라고 한 경우만 고친 글을 받는다. 고친 뒤에도 잠근 채로 둔다
+                if edit_request and text and text != locked[bid].text:
+                    result.append(Block(id=bid, text=text, locked=True))
+                else:
+                    result.append(locked[bid].model_copy())
                 used.add(bid)
         elif bid in existing and bid not in used:
             if text:
@@ -114,6 +120,8 @@ def _merge_text(current: Article, output: dict) -> Article:
     for idx, b in enumerate(current.blocks):
         if not b.locked or b.id in used:
             continue
+        if edit_request and b.text.strip() in removed:
+            continue                                   # 부탁으로 뺀 잠긴 문단은 다시 넣지 않는다
         pos = 0
         for prev in reversed(current.blocks[:idx]):
             j = next((k for k, r in enumerate(result) if r.id == prev.id), None)
@@ -124,10 +132,11 @@ def _merge_text(current: Article, output: dict) -> Article:
         used.add(b.id)
 
     # 잠긴 문단끼리의 순서를 원래대로
-    original_locked_order = [b.id for b in current.blocks if b.locked]
-    slots = [k for k, r in enumerate(result) if r.locked]
-    for k, bid in zip(slots, original_locked_order):
-        result[k] = locked[bid].model_copy()
+    if not edit_request:
+        original_locked_order = [b.id for b in current.blocks if b.locked]
+        slots = [k for k, r in enumerate(result) if r.locked]
+        for k, bid in zip(slots, original_locked_order):
+            result[k] = locked[bid].model_copy()
 
     title = current.title if current.title_locked else ((output.get("title") or "").strip() or current.title)
     result = drop_title_repeat(title, result)
@@ -209,8 +218,9 @@ def edit_by_request(s: SessionState, instruction: str, profile: Optional[dict], 
 
 
 def apply_edit_output(current: Article, output: dict) -> Article:
-    """잠긴 문단·제목은 merge_draft가 지킨다. 부탁으로 뺀 내용은 '사용자가 지운 내용'으로 남겨 다시 쓰지 않게 한다."""
-    merged = merge_draft(current, output)
+    """제목 잠금은 merge_draft가 지킨다. 잠긴 문단은 부탁이 그 문단을 가리킨 경우만 고친다 (프롬프트 edit_request.md). 부탁으로 뺀 내용은 '사용자가 지운 내용'으로 남겨 다시 쓰지 않게 한다."""
+    removed = {(t or "").strip() for t in output.get("removed_texts", []) if (t or "").strip()}
+    merged = merge_draft(current, output, edit_request=True, removed=removed)
     for text in output.get("removed_texts", []):
         text = (text or "").strip()
         if text and text not in merged.deleted_texts:

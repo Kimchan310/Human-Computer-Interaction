@@ -1,4 +1,4 @@
-/** 화면 주소 (SPEC 10장) */
+/** 화면 주소 (DESIGN.md 6장) */
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { Sidebar } from './components/Sidebar';
 import { useAuth } from './lib/auth';
@@ -42,7 +42,7 @@ export function App() {
         <Route path="/posts" element={<PostsPage />} />
         <Route path="/posts/:id" element={<DonePage />} />
         <Route path="/memo" element={<MemoPage />} />
-        {/* 분석은 홈 아래 대시보드로 옮겼다 (DESIGN.md 5장) */}
+        {/* 분석은 홈 아래 대시보드로 옮겼다 (DESIGN.md 5-2) */}
         <Route path="/insight" element={<Navigate to="/#insight" replace />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

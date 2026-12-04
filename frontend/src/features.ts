@@ -1,5 +1,5 @@
 /**
- * 기능 스위치 (SPEC 12-2). 1단계 API 정리 결과대로 켜고 끈다.
+ * 기능 스위치 (DESIGN.md 7-2). 1단계 API 정리 결과대로 켜고 끈다.
  * 꺼진 기능은 화면에 보이되 누를 수 없고 "준비 중이에요"가 뜬다 (components/Feature.tsx).
  * 켜려면 BACKEND_TODO.md의 API가 먼저 있어야 한다.
  */
@@ -22,7 +22,7 @@ export const FEATURES = {
   extraTopics: false,       // + 다른 이야기도 담기: 화면에서 뺐음 (스위치만 남김)
   progressStream: true,     // 진행 표시: SSE 대신 실제 두 요청(질문 → 글 반영) 순서로 2단계
   paragraphEdit: false,     // 문단 선택 후 더 짧게 / 담백하게 / 다시 쓰기
-  paragraphLock: true,      // 문단 잠금 (PUT article의 locked)
+  paragraphLock: true,      // 직접 고친 문단은 PUT article의 locked로 저장 (화면에 잠금 표시는 없음)
   undo: true,               // [되돌리기] (이전 문단을 프런트에 보관 → PUT article)
   titleSuggest: false,      // 제목 추천
   materialMeter: true,      // 글 재료 (글 길이로 계산)
@@ -47,7 +47,7 @@ export const FEATURES = {
   profileTone: true,        // 프로필 - 내 말투 분석 보기, 다시 분석
   toneEdit: true,           //   └ 말투 직접 고치기
   blogChange: true,         //   └ 블로그 바꾸기 (말투 다시 분석)
-  insight: false,
+  insight: true,            // 홈 분석 대시보드 (분석 팀 데이터: scripts/build_insight_data.py → pages/home/insightData.json)
   dailyLimit: false,        // 하루 AI 호출 50번 제한 (lib/usage.ts). 켜면 브라우저마다 센다
 } as const;
 

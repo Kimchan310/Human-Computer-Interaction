@@ -1,12 +1,13 @@
 /**
  * 내 글 목록. 백엔드 목록에는 제목과 날짜만 있어서 글마다 내용을 따로 불러온다 (BACKEND_TODO.md).
  * 아직 아무 이야기도 안 한 빈 글은 목록에 보이지 않는다.
+ * 쓰다 만 글은 [임시저장]을 누른 글만 보인다 (서버에는 다 남아 있다). 날짜도 임시저장한 때.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { materialLevel, type Material } from '../api/convert';
 import { getSession, listSessions } from '../api/sessions';
 import type { BackendArticle, SessionState } from '../api/types';
-import { doneIds } from './postMeta';
+import { doneIds, savedMarks } from './postMeta';
 import { t } from '../i18n';
 
 export type PostSummary = {
@@ -32,8 +33,10 @@ export function usePosts(userKey: string) {
     try {
       const { sessions } = await listSessions();
       const done = new Set(doneIds(userKey));
+      const saved = savedMarks(userKey);
+      const shown = sessions.filter((s) => done.has(s.id) || saved[s.id]);
       const states = await Promise.all(
-        sessions.slice(0, MAX_POSTS).map((s) =>
+        shown.slice(0, MAX_POSTS).map((s) =>
           getSession(s.id)
             .then((r) => ({ s, state: r.state }))
             .catch(() => null),
@@ -52,12 +55,13 @@ export function usePosts(userKey: string) {
           status: done.has(s.id) ? 'done' : 'draft',
           first: blocks[0]?.text.replace(/\s+/g, ' ') ?? '',
           last: blocks[blocks.length - 1]?.text.replace(/\s+/g, ' ') ?? '', // 비면 화면에서 안내 문구
-          updatedAt: s.updated_at,
+          updatedAt: done.has(s.id) ? s.updated_at : saved[s.id]?.at ?? s.updated_at,
           material: materialLevel(blocks),
           article: state.article,
           state,
         });
       }
+      out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       setPosts(out);
     } catch (e) {
       setError(e instanceof Error ? e.message : t('글을 불러오지 못했어요.'));

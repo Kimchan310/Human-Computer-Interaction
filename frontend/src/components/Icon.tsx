@@ -1,9 +1,9 @@
 import type { ReactElement } from 'react';
 
-/** 아이콘. 경로는 design/blow 시안 SVG 그대로 (사이드바 메뉴, 사진, 보내기, 자물쇠 등). */
+/** 아이콘. 경로는 design/ 시안(*.dc.html) SVG 그대로 (사이드바 메뉴, 사진, 보내기, 자물쇠 등). */
 type Name =
   | 'camera' | 'close' | 'arrow' | 'chevron' | 'lock' | 'unlock' | 'pause' | 'play' | 'person'
-  | 'home' | 'memo' | 'write' | 'insight' | 'posts' | 'pin' | 'question' | 'image' | 'panel' | 'send';
+  | 'home' | 'memo' | 'write' | 'insight' | 'posts' | 'pin' | 'question' | 'image' | 'sync' | 'save' | 'check' | 'panel' | 'send';
 
 const PATHS: Record<Name, ReactElement> = {
   camera: (
@@ -40,6 +40,9 @@ const PATHS: Record<Name, ReactElement> = {
   write: <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4zM13 21h8" />,
   posts: <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />,
   image: <path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM9 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM20 15l-5-5L5 20" />,
+  save: <path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  sync: <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4" />,
   pin: <path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />,
   question: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01" />,
   insight: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
