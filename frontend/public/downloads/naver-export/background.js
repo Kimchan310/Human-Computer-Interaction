@@ -1,5 +1,6 @@
 import { ALLOWED_ORIGINS } from './config.js';
 import { serializeContent, WRITE_URL } from './shared/content.js';
+import { uploadEditorImage } from './upload.js';
 const PREFIX = 'export:';
 const TTL = 10 * 60 * 1000;
 const terminal = new Set(['done', 'failed']);
@@ -29,7 +30,11 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
     }
     const all = Object.values(await chrome.storage.session.get(null)).filter(j => j?.id && !terminal.has(j.status));
     if (all.filter(j => j.owner === sender.tab.id).length >= 1 || all.length >= 5) throw new Error('BUSY');
-    const content = serializeContent(msg.content);
+    const validated = serializeContent(msg.content);
+    // Store each image once; HTML/plain-text representations duplicate large base64 data.
+    const content = { title: validated.title, blocks: validated.blocks };
+    const storedBytes = JSON.stringify(await chrome.storage.session.get(null)).length;
+    if (storedBytes + JSON.stringify(content).length > 8500000) throw new Error('CONTENT_SIZE');
     const job = { id: msg.id, owner: sender.tab.id, origin, content, status: 'opening', created: Date.now() };
     await put(job);
     await chrome.alarms.create('expire:' + job.id, { when: job.created + TTL });
@@ -67,10 +72,25 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (!job) return { ok: false };
     if (msg.type === 'CLAIM' && ['waiting', 'login_required'].includes(job.status)) {
       await put({ ...job, status: 'inserting', frameId: sender.frameId });
-      return { ok: true, id: job.id, content: job.content };
+      return { ok: true, id: job.id, content: serializeContent(job.content) };
+    }
+    if (msg.type === 'UPLOAD_IMAGE' && job.id === msg.id && job.status === 'inserting' && job.frameId === sender.frameId) {
+      const block = Number.isInteger(msg.index) && job.content.blocks[msg.index];
+      if (!block || block.type !== 'image' || !block.url.startsWith('data:')) return { ok: false, code: 'IMAGE_UPLOAD' };
+      if ((job.submittedImages ?? []).includes(msg.index)) return { ok: false, code: 'IMAGE_DUPLICATE' };
+      await put({ ...job, submittedImages: [...(job.submittedImages ?? []), msg.index] });
+      try {
+        const results = await chrome.scripting.executeScript({
+          target: { tabId: job.tabId, frameIds: [job.frameId] }, world: 'MAIN',
+          func: uploadEditorImage,
+          args: [block.url, `photo-${msg.index}.${block.url.startsWith('data:image/png;') ? 'png' : block.url.startsWith('data:image/webp;') ? 'webp' : 'jpg'}`],
+        });
+        return results[0]?.result ?? { ok: false, code: 'IMAGE_UPLOAD' };
+      } catch { return { ok: false, code: 'IMAGE_UPLOAD' }; }
     }
     if (msg.type === 'RESULT' && job.id === msg.id && job.status === 'inserting' && job.frameId === sender.frameId) {
-      await finish(job, msg.ok ? 'done' : 'failed', msg.ok ? undefined : 'INSERT_CHECK');
+      const code = ['NONEMPTY', 'TITLE', 'BODY', 'VERIFY', 'IMAGE_LOAD', 'IMAGE_UPLOAD', 'IMAGE_POSITION'].includes(msg.code) ? msg.code : 'INSERT_CHECK';
+      await finish(job, msg.ok ? 'done' : 'failed', msg.ok ? undefined : code);
       return { ok: true };
     }
     return { ok: false };
