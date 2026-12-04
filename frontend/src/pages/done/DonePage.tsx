@@ -2,9 +2,9 @@
  * 3-1 작성 완료 (/posts/:id, DESIGN.md 5-6): 글쓰기 화면과 같은 좌우 구조.
  * 완성 글의 한 문장 분석을 저장/내보내기와 독립적으로 표시한다.
  */
-import { Fragment, useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { continueSession, getSession, writeDraft } from '../../api/sessions';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { getSession, putArticle, writeDraft } from '../../api/sessions';
 import { isImageBlock, type SessionState } from '../../api/types';
 import { Feature } from '../../components/Feature';
 import { LoadingPanel } from '../../components/Panel';
@@ -17,7 +17,6 @@ import { copyForNaver } from '../../lib/copy';
 import { ExportPanel } from '../../components/export/ExportPanel';
 import { CoverPicker } from './CoverPicker';
 import { imageUrl, type PhotoPlacement } from '../../lib/naverExport';
-import { markDraft } from '../../lib/postMeta';
 import ui from '../../components/ui.module.css';
 import styles from './Done.module.css';
 import { t } from '../../i18n';
@@ -25,8 +24,6 @@ import { t } from '../../i18n';
 export function DonePage() {
   const { id = '' } = useParams();
   const { user, guest } = useAuth();
-  const userKey = String(user?.id ?? '');
-  const navigate = useNavigate();
   // 글쓰기 화면에서 [작성 완료]로 왔으면 글을 불러오는 동안에도 "마무리하는 중" 패널을 띄운다
   const finishing = !!(useLocation().state as { finishing?: boolean } | null)?.finishing;
   const [state, setState] = useState<SessionState | null>(null);
@@ -38,6 +35,10 @@ export function DonePage() {
   const [photos, setPhotos] = useState<PhotoPlacement[]>([]);
   const [copied, setCopied] = useState(false);
   useEffect(() => { setPhotos([]); }, [id]);
+  // [수정하러 가기]: 완성 글을 이 화면에서 바로 고친다. 문단 id → 고친 글
+  const [edit, setEdit] = useState<{ title: string; texts: Record<string, string> } | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  useEffect(() => { setEdit(null); }, [id]);
 
   useEffect(() => {
     let alive = true;
@@ -64,20 +65,43 @@ export function DonePage() {
     };
   }, [id]);
 
-  const writeMore = async () => {
+  const startEdit = () => {
     if (!state) return;
-    markDraft(userKey, id);
-    if (state.finished) {
-      setWorking(t('이어서 물어볼 준비 중…'));
-      try {
-        await continueSession(id);
-      } catch {
-        /* 다시 열지 못해도 글 화면으로는 간다 */
-      }
-    }
-    navigate(`/write/${id}`);
+    const texts: Record<string, string> = {};
+    for (const b of state.article.blocks) if (!isImageBlock(b)) texts[b.id] = b.text;
+    setSaveError(null);
+    setEdit({ title: state.article.title, texts });
   };
 
+  /** 고친 글 저장: 바뀐 문단은 잠가서 Bloex가 다시 쓰지 않게, 비운 문단은 지운다 */
+  const saveEdit = async () => {
+    if (!state || !edit) return;
+    const a = state.article;
+    const title = edit.title.replace(/\s+/g, ' ').trim();
+    const blocks = a.blocks.flatMap((b) => {
+      if (isImageBlock(b)) return [b];
+      const text = (edit.texts[b.id] ?? b.text).trim();
+      if (!text) return [];
+      return [text === b.text.trim() ? b : { ...b, text, locked: true }];
+    });
+    const titleChanged = title !== a.title;
+    const changed = titleChanged || blocks.length !== a.blocks.length || blocks.some((b, i) => b !== a.blocks[i]);
+    if (!changed) {
+      setEdit(null);
+      return;
+    }
+    setWorking(t('고친 글을 저장하는 중…'));
+    setSaveError(null);
+    try {
+      const r = await putArticle(id, { title, title_locked: titleChanged ? title !== '' : a.title_locked, blocks });
+      setState(r.state);
+      setEdit(null);
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : t('저장하지 못했어요.'));
+    } finally {
+      setWorking(null);
+    }
+  };
 
   const copy = async () => {
     if (!state || !(await copyForNaver(state.article))) return;
@@ -108,7 +132,17 @@ export function DonePage() {
     <main className={styles.main}>
       <section aria-label={t('완성된 글')} className={styles.left}>
         <div className={styles.column}>
-          <h1 className={styles.title}>{a.title || t('제목 없는 글')}</h1>
+          {edit ? (
+            <AutoTextarea
+              className={`${styles.title} ${styles.editTitle}`}
+              value={edit.title}
+              placeholder={t('제목 없는 글')}
+              aria-label={t('제목')}
+              onChange={(v) => setEdit({ ...edit, title: v.replace(/\n/g, ' ') })}
+            />
+          ) : (
+            <h1 className={styles.title}>{a.title || t('제목 없는 글')}</h1>
+          )}
           <div className={styles.byline}>
             {guest ? t('게스트') : user ? `blog.naver.com/${blogIdOf(user.blog_url)}` : ''} · {t('완성')}
           </div>
@@ -119,7 +153,17 @@ export function DonePage() {
                 {'text' in block &&
                   (isImageBlock(block)
                     ? isOn('photoUpload') && (block.image_ids ?? []).map((pid) => <UploadedPhoto key={pid} id={pid} />)
-                    : block.text.trim() && <p>{block.text}</p>)}
+                    : edit
+                      ? (
+                          <AutoTextarea
+                            className={styles.editPara}
+                            value={edit.texts[block.id] ?? block.text}
+                            placeholder={t('비워 두면 이 문단을 지워요')}
+                            aria-label={t('문단')}
+                            onChange={(v) => setEdit({ ...edit, texts: { ...edit.texts, [block.id]: v } })}
+                          />
+                        )
+                      : block.text.trim() && <p>{block.text}</p>)}
                 {photos
                   .filter((ph) => ph.after === block.id)
                   .map((ph, j) => (
@@ -130,7 +174,7 @@ export function DonePage() {
                   ))}
               </Fragment>
             ))}
-            {a.blocks.length === 0 && <p className={ui.muted}>{t('아직 글이 없어요. [더 쓰러 가기]로 이야기를 들려주세요.')}</p>}
+            {a.blocks.length === 0 && <p className={ui.muted}>{t('아직 글이 없어요.')}</p>}
           </div>
         </div>
       </section>
@@ -158,6 +202,20 @@ export function DonePage() {
           <CoverPicker sessionId={id} state={state} onState={setState} disabled={!!working || state.needs_final} />
         )}
 
+        {edit ? (
+          <div className={styles.actions}>
+            <p className={styles.editNote}>{t('왼쪽 글을 눌러 바로 고쳐 보세요. 고친 문단은 Bloex가 다시 바꾸지 않아요.')}</p>
+            {saveError && <p className={styles.editError} role="alert">{saveError}</p>}
+            <div className={styles.twoBtns}>
+              <button type="button" className={`${ui.btnDark} ${ui.btnBig}`} onClick={() => void saveEdit()} disabled={!!working}>
+                {t('저장하기')}
+              </button>
+              <button type="button" className={`${ui.btnSoft} ${ui.btnBig}`} onClick={() => setEdit(null)} disabled={!!working}>
+                {t('취소')}
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className={styles.actions}>
           <Feature name="copyForNaver">
             <button type="button" className={`${ui.btnDark} ${ui.btnBig} ${styles.wide}`} onClick={copy} disabled={!!working || a.blocks.length === 0}>
@@ -165,16 +223,17 @@ export function DonePage() {
             </button>
           </Feature>
           <div className={styles.twoBtns}>
-            <button type="button" className={`${ui.btnSoft} ${ui.btnBig}`} onClick={writeMore} disabled={!!working}>
-              {t('더 쓰러 가기')}
+            <button type="button" className={`${ui.btnSoft} ${ui.btnBig}`} onClick={startEdit} disabled={!!working || state.needs_final || a.blocks.length === 0}>
+              {t('수정하러 가기')}
             </button>
             <Link to="/" className={`${ui.btnSoft} ${ui.btnBig}`}>
               {t('홈으로')}
             </Link>
           </div>
         </div>
+        )}
 
-        <ExportPanel key={id} article={a} photos={photos} onPhotos={setPhotos} disabled={!!working} />
+        <ExportPanel key={id} article={a} photos={photos} onPhotos={setPhotos} disabled={!!working || !!edit} />
       </aside>
     </main>
   );
@@ -188,4 +247,16 @@ function UploadedPhoto({ id }: { id: string }) {
       {url ? <img src={url} alt={t('올린 사진')} /> : <div className={styles.photoLoading} aria-label={t('올린 사진')} />}
     </figure>
   );
+}
+
+/** 내용만큼 늘어나는 입력칸 (완성 글 고치기) */
+function AutoTextarea({ value, onChange, ...rest }: { value: string; onChange: (v: string) => void; className?: string; placeholder?: string; 'aria-label'?: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return <textarea ref={ref} rows={1} value={value} onChange={(e) => onChange(e.target.value)} {...rest} />;
 }
