@@ -83,8 +83,10 @@
 .guideHeader button { flex-shrink: 0; }
 .guideContent { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
 .guideImage { display: block; width: 100%; height: auto; border-radius: 10px; }
-.titleOptions summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); }
-.titleOptions[open] summary { margin-bottom: 12px; }
+.titleOptions { border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
+.titleOptions summary { padding: 14px 16px; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--ink); border-radius: 16px; }
+.titleOptions summary:hover { background: var(--hover); }
+.titleOptions[open] summary { border-radius: 16px 16px 0 0; }
 .actions .twoBtns > * { min-height: 36px; font-size: 12px; }
 /* 대표 사진 추천 (CoverPicker.tsx) */
 .cover { display: flex; flex-direction: column; gap: 10px; }

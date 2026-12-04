@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BackendArticle, SessionState } from '../../api/types';
 import { t } from '../../i18n';
+import { Icon } from '../../components/Icon';
+import ui from '../../components/ui.module.css';
 import { confirmTitle, getTitles, recommendTitles, type TitleOption } from './api';
 import styles from './Titles.module.css';
 
@@ -63,22 +65,27 @@ export function TitleEditor({ id, article, onSaved }: { id: string; article: Bac
     finally { if (run === epoch.current) { setSaving(false); saveGuard.current = false; } }
   };
   return <section className={styles.panel} aria-label={t('제목 추천 및 편집')}>
-    <h3>{t('제목 추천 및 편집')}</h3>
-    {busy && <p role="status">{t('본문에 어울리는 제목을 만들고 있어요…')}</p>}
-    {!available && !error && <p>{t('평가가 끝나면 제목을 추천해요. 직접 작성도 가능해요.')}</p>}
-    <div className={styles.options}>{options.map(option => <button key={option.id} type="button" aria-pressed={selected === option.id}
-      className={selected === option.id ? styles.selected : styles.option} onClick={() => { setSelected(option.id); setDraft(option.title); }}>
-      {option.title}
-    </button>)}</div>
-    <button type="button" disabled={busy || !available} onClick={() => void refresh()}>{t('제목 다시 추천')}</button>
-    <label htmlFor={`title-${id}`}>{t('최종 제목')}</label>
-    <input id={`title-${id}`} value={draft} maxLength={120} onChange={e => { setDraft(e.target.value); setSelected(null); }} />
-    <div className={styles.actions}>
-      <button type="button" onClick={() => { setDraft(''); setSelected(null); }}>{t('제목 지우기')}</button>
-      <button type="button" disabled={saving || !draft.trim() || !bodyKey} onClick={() => void save()}>{saving ? t('저장하는 중…') : t('제목 확정')}</button>
+    <div className={styles.heading}>
+      <p className={styles.hint}>{t('마음에 드는 제목을 고르거나 직접 다듬어보세요.')}</p>
+      <button type="button" className={`${ui.btnLine} ${styles.refresh}`} disabled={busy || !available} onClick={() => void refresh()}><Icon name="sync" size={14} />{t('제목 다시 추천')}</button>
     </div>
-    {confirmed && <p>{t('현재 저장된 제목')}: {confirmed}</p>}
-    {error && <div><p role="alert">{error}</p><button type="button" onClick={async () => {
+    {busy && <p className={styles.status} role="status">{t('본문에 어울리는 제목을 만들고 있어요…')}</p>}
+    {!available && !error && <p className={styles.hint}>{t('평가가 끝나면 제목을 추천해요. 직접 작성도 가능해요.')}</p>}
+    <div className={styles.options}>{options.map((option, index) => <button key={option.id} type="button" aria-pressed={selected === option.id}
+      className={selected === option.id ? styles.selected : styles.option} onClick={() => { setSelected(option.id); setDraft(option.title); }}>
+      <span className={styles.optionMark} aria-hidden="true">{selected === option.id ? <Icon name="check" size={14} /> : index + 1}</span>
+      <span>{option.title}</span>
+    </button>)}</div>
+    <div className={styles.fieldGroup}>
+    <label className={styles.label} htmlFor={`title-${id}`}>{t('최종 제목')}</label>
+    <input className={`${ui.field} ${styles.input}`} id={`title-${id}`} value={draft} maxLength={120} onChange={e => { setDraft(e.target.value); setSelected(null); }} />
+    </div>
+    <div className={styles.actions}>
+      <button type="button" className={ui.btnText} onClick={() => { setDraft(''); setSelected(null); }}>{t('제목 지우기')}</button>
+      <button type="button" className={ui.btnDark} disabled={saving || !draft.trim() || !bodyKey} onClick={() => void save()}>{saving ? t('저장하는 중…') : t('제목 확정')}</button>
+    </div>
+    {confirmed && <div className={styles.confirmed}><span className={styles.confirmedLabel}><Icon name="check" size={14} />{t('현재 저장된 제목')}</span><p>{confirmed}</p></div>}
+    {error && <div className={styles.error}><p className={ui.error} role="alert">{error}</p><button type="button" className={ui.btnLine} onClick={async () => {
       const run = epoch.current;
       try {
         const result = await getTitles(id);

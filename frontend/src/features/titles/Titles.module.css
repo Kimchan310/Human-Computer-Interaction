@@ -1,9 +1,24 @@
-.panel { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line2); border-radius: 12px; margin: 16px 0; }
-.panel h3, .panel p { margin: 0; }
-.panel input { min-width: 0; padding: 10px; border: 1px solid var(--line2); border-radius: 8px; }
+.panel { display: flex; flex-direction: column; gap: 16px; padding: 16px; border-top: 1px solid var(--line); min-width: 0; }
+.panel p { margin: 0; }
+.heading { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.hint { font-size: 13px; line-height: 1.65; color: var(--muted); }
+.refresh { height: 32px; font-size: 12px; }
+.status { padding: 10px 12px; border-radius: 10px; background: var(--green-faint); color: var(--green-ink); font-size: 13px; line-height: 1.6; }
 .options { display: flex; flex-direction: column; gap: 8px; }
-.option { text-align: left; padding: 12px; background: var(--white); border: 1px solid var(--line2); border-radius: 8px; }
-.selected { composes: option; background: var(--green-faint); border-color: var(--charcoal); }
-.actions { display: flex; gap: 10px; }
-.panel button { cursor: pointer; }
-.panel button:disabled { opacity: .45; cursor: not-allowed; }
+.options:empty { display: none; }
+.option {
+  display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 12px;
+  border: 1px solid var(--line-input); border-radius: 12px; background: var(--bg); color: var(--ink-2);
+  text-align: left; font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; transition: background .15s, border-color .15s;
+}
+.option:hover { background: var(--hover); border-color: var(--sage-2); }
+.optionMark { display: inline-flex; flex: 0 0 22px; height: 22px; align-items: center; justify-content: center; border-radius: 50%; background: var(--fill); color: var(--muted); font-size: 11px; font-weight: 600; }
+.selected { composes: option; border-color: var(--sage-2); background: var(--green-faint); color: var(--green-ink); }
+.selected .optionMark { background: var(--green-soft); color: var(--green-ink); }
+.fieldGroup { display: flex; flex-direction: column; gap: 8px; }
+.label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.input { min-width: 0; height: 42px; padding: 0 16px; font-size: 14px; }
+.actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.confirmed { display: flex; flex-direction: column; gap: 5px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; color: var(--ink-2); }
+.confirmedLabel { display: flex; align-items: center; gap: 5px; color: var(--green); font-weight: 600; }
+.error { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
