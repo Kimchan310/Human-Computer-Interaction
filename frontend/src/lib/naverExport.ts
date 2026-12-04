@@ -1,4 +1,5 @@
-import type { BackendArticle } from '../api/types';
+import { isImageBlock, type BackendArticle } from '../api/types';
+import { photoBlob } from '../api/photos';
 import { serializeContent, imageUrl, type ExportBlock, type ExportContent } from '../../../extension/shared/content.js';
 export { WRITE_URL, imageUrl } from '../../../extension/shared/content.js';
 export type PhotoPlacement = { id: string; url: string; caption: string; after: string };
@@ -10,6 +11,31 @@ export function buildExport(article: BackendArticle, photos: PhotoPlacement[]): 
   for (const block of article.blocks) {
     if (block.text.trim()) blocks.push({ type: 'paragraph', text: block.text });
     append(block.id);
+  }
+  return serializeContent({ title: article.title, blocks });
+}
+/** Keep uploaded photos in article order; private API URLs cannot be used by Naver. */
+export async function buildArticleExport(article: BackendArticle): Promise<ExportContent> {
+  const blocks: ExportBlock[] = [];
+  let encodedSize = 0;
+  for (const block of article.blocks) {
+    if (!isImageBlock(block)) {
+      if (block.text.trim()) blocks.push({ type: 'paragraph', text: block.text });
+      continue;
+    }
+    for (const id of block.image_ids ?? []) {
+      const blob = await photoBlob(id, 'full');
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(blob.type)) throw new Error('IMAGE_TYPE');
+      encodedSize += Math.ceil(blob.size / 3) * 4;
+      if (encodedSize > 6000000) throw new Error('CONTENT_SIZE');
+      const url = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('IMAGE_LOAD'));
+        reader.readAsDataURL(blob);
+      });
+      blocks.push({ type: 'image', url, caption: '' });
+    }
   }
   return serializeContent({ title: article.title, blocks });
 }

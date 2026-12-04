@@ -1,9 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildExport, copyBody, extensionMessage } from './naverExport';
+import { buildExport, buildArticleExport, copyBody, extensionMessage } from './naverExport';
+import { photoBlob } from '../api/photos';
+vi.mock('../api/photos', () => ({ photoBlob: vi.fn() }));
 import manifest from '../../../extension/manifest.json';
 const article = { title: '제목', title_locked: false, deleted_texts: [], blocks: [{ id: 'a', text: '첫 문단', locked: false }, { id: 'b', text: '다음 문단', locked: false }] };
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 describe('export', () => {
+ it('includes authenticated photos between their article paragraphs', async () => {
+  vi.mocked(photoBlob).mockResolvedValue(new Blob(['photo'], { type: 'image/png' }));
+  vi.stubGlobal('FileReader', class {
+    result = 'data:image/png;base64,cGhvdG8=';
+    onload?: () => void;
+    readAsDataURL() { this.onload?.(); }
+  });
+  const content = await buildArticleExport({ ...article, blocks: [article.blocks[0], { id: 'photo', kind: 'image', text: '', locked: false, image_ids: ['p1'] }, article.blocks[1]] });
+  expect(content.blocks.map(block => block.type)).toEqual(['paragraph', 'image', 'paragraph']);
+  expect(photoBlob).toHaveBeenCalledWith('p1', 'full');
+  expect(content.blocks[1]).toMatchObject({ url: 'data:image/png;base64,cGhvdG8=' });
+ });
  it('sends PING to the public-key-derived ID without user configuration', async () => {
   vi.stubEnv('VITE_NAVER_EXTENSION_ID', '');
   const der = Uint8Array.from(atob(manifest.key), c => c.charCodeAt(0));

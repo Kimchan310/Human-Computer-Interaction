@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isImageBlock, type BackendArticle } from '../../api/types';
-import { buildExport, checkImages, copyText, extensionMessage } from '../../lib/naverExport';
+import { buildArticleExport, checkImages, copyText, extensionMessage } from '../../lib/naverExport';
 import { t } from '../../i18n';
 import styles from '../../pages/done/Done.module.css';
 
@@ -10,15 +10,19 @@ export function ExportPanel({ article, disabled }: Props) {
   const [busy, setBusy] = useState(false);
   const [fallback, setFallback] = useState('');
   const [guideMissing, setGuideMissing] = useState(false);
+  const guideDialog = useRef<HTMLDialogElement>(null);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const payload = () => buildExport(article, []);
   const bodyText = article.blocks.filter(block => !isImageBlock(block) && block.text.trim()).map(block => block.text).join('\n\n');
   const usable = !disabled && !busy;
   function error(e: unknown) {
     const code = e instanceof Error ? e.message : '';
     setStatus(code === 'UNAVAILABLE' || code === 'CONFIG' ? t('확장 프로그램을 찾지 못했어요. Chrome에서 설치 후 다시 시도하거나 직접 복사해주세요.') :
       code === 'IMAGE_LOAD' || code === 'IMAGE_URL' ? t('사진 주소나 접근 권한을 확인해주세요. 공개 HTTPS 이미지가 필요해요.') :
+      code === 'CONTENT_SIZE' ? t('사진 용량이 커서 내보내지 못했어요. 사진을 줄인 뒤 다시 시도해주세요.') :
+      code === 'IMAGE_UPLOAD' || code === 'IMAGE_POSITION' ? t('네이버 사진 업로드를 완료하지 못했어요. 입력된 본문과 사진을 확인해주세요. 자동 재시도는 하지 않아요.') :
+      code === 'NONEMPTY' ? t('네이버 편집기에 이미 내용이 있어 입력을 중단했어요. 기존 글을 확인해주세요.') :
+      code === 'TITLE' || code === 'BODY' || code === 'VERIFY' ? t('네이버 편집기에서 입력을 확인하지 못했어요. 확장 프로그램을 업데이트하고 새로 내보내주세요.') :
       code === 'BUSY' ? t('다른 내보내기가 진행 중이에요. 네이버 탭을 확인해주세요.') :
       t('내보내기를 확인하지 못했어요. 열린 네이버 탭에서 입력 상태를 확인한 뒤 다시 시도해주세요.'));
   }
@@ -26,7 +30,7 @@ export function ExportPanel({ article, disabled }: Props) {
     setBusy(true); setStatus(t('확장 프로그램을 확인하는 중…'));
     try {
       await extensionMessage({ type: 'PING' });
-      const content = payload();
+      const content = await buildArticleExport(article);
       setStatus(t('사진을 확인하는 중…')); await checkImages(content);
       if (!alive.current) return;
       const id = crypto.randomUUID();
@@ -57,17 +61,19 @@ export function ExportPanel({ article, disabled }: Props) {
       <button type="button" className={styles.ghost} onClick={() => void copyBody()} disabled={!usable || !bodyText}>{t('본문 복사')}</button>
     </div>
     <div className={styles.extensionTools}>
-      <details className={styles.installGuide}>
-        <summary>{t('확장 프로그램 설정 안내')}</summary>
-        <div className={styles.guideContent}>
-          {!guideMissing && <a href={guideUrl} target="_blank" rel="noopener noreferrer" aria-label={t('설치 안내 이미지 크게 보기')}>
-            <img className={styles.guideImage} src={guideUrl} alt={t('확장 프로그램 다운로드, 압축 해제, chrome://extensions 열기, 개발자 모드 켜기, 압축해제된 확장 프로그램 로드 순서로 설치하세요.')} onError={() => setGuideMissing(true)} />
-          </a>}
-          <p className={styles.working}>{t('ZIP을 다운로드해 압축을 푼 뒤, Chrome의 확장 프로그램 관리(chrome://extensions)에서 개발자 모드를 켜고 압축해제된 확장 프로그램을 로드하세요. manifest.json이 있는 폴더를 선택하면 바로 연결돼요.')}</p>
-        </div>
-      </details>
-      <a className={styles.downloadLink} href={`${import.meta.env.BASE_URL}downloads/naver-export.zip`} download="naver-export.zip">{t('확장 프로그램 다운로드')}</a>
+      <a className={styles.downloadButton} href={`${import.meta.env.BASE_URL}downloads/naver-export.zip`} download="naver-export.zip">{t('확장 프로그램 다운로드')}</a>
+      <button type="button" className={styles.guideButton} aria-haspopup="dialog" onClick={() => guideDialog.current?.showModal()}>{t('확장 프로그램 설정 안내')}</button>
     </div>
+    <dialog ref={guideDialog} className={styles.guideDialog} aria-label={t('확장 프로그램 설정 안내')}>
+      <div className={styles.guideHeader}>
+        <h2>{t('확장 프로그램 설정 안내')}</h2>
+        <button type="button" className={styles.ghost} onClick={() => guideDialog.current?.close()} autoFocus>{t('닫기')}</button>
+      </div>
+      <div className={styles.guideContent}>
+        {!guideMissing && <img className={styles.guideImage} src={guideUrl} alt={t('확장 프로그램 다운로드, 압축 해제, chrome://extensions 열기, 개발자 모드 켜기, 압축해제된 확장 프로그램 로드 순서로 설치하세요.')} onError={() => setGuideMissing(true)} />}
+        <p className={styles.working}>{t('ZIP을 다운로드해 압축을 푼 뒤, Chrome의 확장 프로그램 관리(chrome://extensions)에서 개발자 모드를 켜고 압축해제된 확장 프로그램을 로드하세요. manifest.json이 있는 폴더를 선택하면 바로 연결돼요.')}</p>
+      </div>
+    </dialog>
     {status && <p className={styles.working} role="status" aria-live="polite">{status}</p>}
     {fallback && <textarea className={styles.exportInput} aria-label={t('직접 복사할 내용')} readOnly value={fallback} onFocus={e => e.target.select()} />}
   </section>;
