@@ -59,6 +59,10 @@ PASSIVE_HINT = re.compile(
     r"관심\s*(없|이\s*없)|잘\s*모르|패스|넘어가|노코멘트|"
     r"^(음+|흠+|그냥|글쎄요?|몰라요?|없어요?|없음|ㅇㅇ|ㄴㄴ|\.+)[.!~ ]*$")
 
+# 메모로 시작하는 첫 질문에는 참고 후기가 없으므로, 다른 사람 후기를 말하면 지어낸 것이다.
+REVIEW_MENTION = re.compile(r"다른\s*(분들|사람들|손님들|블로거)|후기|리뷰|많은\s*분들|많이들")
+MEMO_FALLBACK_QUESTION = "메모에 적어 두신 이야기, 조금 더 자세히 들려주실래요?"
+
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 
 CompleteJSON = Callable[[str, str, str, dict], dict]          # (step, system, user, schema) -> dict
@@ -164,7 +168,13 @@ class QuestionLoop:
         if memo_text:
             s.conversation.append(Message(role="user", content=memo_text, kind="memo"))
             system = _load("question_loop/opening_from_memo.md") + "\n\n" + self.writing_ai_prompt
-            r = self.llm("opening_from_memo", system, f"<memo>\n{memo_text}\n</memo>", SCHEMA_MEMO_OPENING)
+            user = f"<memo>\n{memo_text}\n</memo>"
+            r = self.llm("opening_from_memo", system, user, SCHEMA_MEMO_OPENING)
+            if REVIEW_MENTION.search(r.get("question") or ""):     # 없는 후기를 지어냄 → 한 번 다시
+                user += "\n\n(주의: 다른 사람들의 후기·리뷰를 언급하지 말고, 메모 내용만 근거로 물으세요.)"
+                r = self.llm("opening_from_memo", system, user, SCHEMA_MEMO_OPENING)
+                if REVIEW_MENTION.search(r.get("question") or ""):
+                    r = {"question": MEMO_FALLBACK_QUESTION, "reason": None, "empathy": r.get("empathy")}
             return s, self._ask(s, r["question"].strip(), "", "opening",
                                 reason=(r.get("reason") or "").strip() or None,
                                 empathy=(r.get("empathy") or "").strip())

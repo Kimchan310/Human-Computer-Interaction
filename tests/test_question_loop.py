@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from rag.vector_db import VectorDB
-from server.question_loop import CLOSING_MESSAGE, MAX_FOLLOWUPS, QuestionLoop
+from server.question_loop import CLOSING_MESSAGE, MAX_FOLLOWUPS, MEMO_FALLBACK_QUESTION, QuestionLoop
 
 
 def make_docs(n, prefix="doc"):
@@ -14,8 +14,10 @@ def make_docs(n, prefix="doc"):
 class FakeLLM:
     """step 이름별로 미리 정한 응답을 차례로 돌려준다."""
 
-    def __init__(self, tails=None, followups=None, targets=None, experience=None, empathy="", edit_intents=None):
+    def __init__(self, tails=None, followups=None, targets=None, experience=None, empathy="", edit_intents=None,
+                 memo_openings=None):
         self.calls = []
+        self.memo_openings = list(memo_openings or [])  # opening_from_memo 응답 차례
         self.edit_intents = list(edit_intents or [])  # edit_intent 응답 차례: instruction 문자열 또는 None(답변)
         self.experience = list(experience or [])     # step1 has_experience 응답 차례 (없으면 True)
         self.empathy = empathy
@@ -26,6 +28,8 @@ class FakeLLM:
     def __call__(self, step, system, user, schema):
         self.calls.append((step, system, user))
         if step == "opening_from_memo":
+            if self.memo_openings:
+                return {"question": self.memo_openings.pop(0)}
             return {"question": "메모 속 그날 이야기를 더 들려주세요."}
         if step == "step1_query":
             has = self.experience.pop(0) if self.experience else True
@@ -210,6 +214,20 @@ def test_start_from_memo():
     loop.handle_user_message(s, "토요일 오후였어요")
     query_input = [c for c in llm.calls if c[0] == "step1_query"][0][2]
     assert "성수 카페 창가 자리" in query_input                 # 메모가 검색 쿼리 재료에 들어감
+
+
+def test_memo_opening_retries_when_it_mentions_reviews():
+    llm = FakeLLM(memo_openings=["다른 분들 후기에서 웨이팅 이야기가 많던데, 얼마나 기다리셨어요?", "그날 어떤 메뉴를 드셨어요?"])
+    s, first = QuestionLoop(llm, FakeSearch(make_docs(15))).start(memo_text="떡볶이 먹음")
+    assert first == "그날 어떤 메뉴를 드셨어요?"
+    assert llm.steps() == ["opening_from_memo", "opening_from_memo"]
+    assert "후기·리뷰를 언급하지 말고" in llm.calls[1][2]
+
+
+def test_memo_opening_falls_back_when_reviews_persist():
+    llm = FakeLLM(memo_openings=["다른 분들은 맵다던데요?", "후기를 보니 줄이 길던데요?"])
+    _, first = QuestionLoop(llm, FakeSearch(make_docs(15))).start(memo_text="떡볶이 먹음")
+    assert first == MEMO_FALLBACK_QUESTION
 
 
 def test_reopen_asks_missing_items_first():
