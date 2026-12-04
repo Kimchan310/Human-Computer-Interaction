@@ -90,11 +90,10 @@ def test_followups_capped_then_next_tail():
     s, _ = loop.start()
     assert loop.handle_user_message(s, "카페 다녀옴") == "Q1"
     assert loop.handle_user_message(s, "좋았어요") == "F1"
-    assert loop.handle_user_message(s, "창가 자리였어요") == "F2"
-    # 추가질문 2회 소진 → Step 5 없이 다음 꼬리질문
-    assert loop.handle_user_message(s, "그냥요") == "Q2"
+    # 추가질문 1회 소진 → Step 5 없이 다음 꼬리질문
+    assert loop.handle_user_message(s, "창가 자리였어요") == "Q2"
     assert llm.steps().count("step5_followup") == MAX_FOLLOWUPS
-    assert [q.kind for q in s.asked_questions] == ["opening", "tail", "followup", "followup", "tail"]
+    assert [q.kind for q in s.asked_questions] == ["opening", "tail", "followup", "tail"]
     assert s.followup_count == 0
 
 
