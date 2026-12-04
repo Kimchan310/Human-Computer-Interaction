@@ -32,6 +32,8 @@
     POST /api/sessions/{id}/photos/place  {all?}              사진 자동 배치 (글은 그대로, 문단 사이에만, Claude면 사진을 보고 한 번 더 확인)
     POST /api/sessions/{id}/photo-questions                   글 완성 뒤 남은 사진으로 경험 질문 (최대 3장)
     POST /api/sessions/{id}/photo-questions/{photo_id}  {answer | skip}  답 → 문단 + 사진 넣기
+    POST /api/sessions/{id}/cover                             대표 사진 추천 (글에 들어간 사진 중 한 장 + 이유)
+    PUT  /api/sessions/{id}/cover        {photo_id}           대표 사진 직접 고르기
          사진을 올리면 백그라운드로 정리: 비슷한 사진 묶기(후보 컷), 흐림·어두움, 사진 설명(ANTHROPIC_API_KEY면 Claude, 없으면 VibeHub 게이트웨이)
 """
 
@@ -41,6 +43,7 @@ import os
 import re
 import secrets
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import List, Literal, Optional
 
@@ -53,6 +56,7 @@ from pydantic import BaseModel
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from . import claude, photo_caption, photo_placement, photo_service  # noqa: E402
+from . import cover_photo, photo_links  # noqa: E402
 from . import photo_questions as photo_question_lib  # noqa: E402
 from . import photos as photo_files  # noqa: E402
 from . import storage  # noqa: E402
@@ -60,7 +64,7 @@ from .draft_writer import (apply_edit_output, apply_user_edit, edit_by_request, 
                            style_section, write_draft)
 from .metrics import compute_metrics, length_target  # noqa: E402
 from .question_loop import QuestionLoop, wants_to_stop  # noqa: E402
-from .state import Article, Block, SessionState  # noqa: E402
+from .state import Article, Block, CoverPick, SessionState  # noqa: E402
 from .style_profile import fetch_latest_posts  # noqa: E402
 
 DEMO_MODE = os.getenv("DEMO_MODE") == "1"
@@ -330,7 +334,43 @@ def send_message(session_id: str, req: MessageRequest, user: dict = Depends(curr
             return _edit_request(user, working, message, instruction)
     reply = _llm_errors(lambda: loop.handle_user_message(working, req.message, stop=req.stop,
                                                                skip=req.skip, include=req.include))
-    return {"reply": reply, "state": _commit_loop(user, working).public_view()}
+    saved = _commit_loop(user, working)
+    if message and req.include and not (req.stop or req.skip):
+        _queue_photo_links(user, saved)
+    return {"reply": reply, "state": saved.public_view()}
+
+
+# 답변 ↔ 사진 연결 (server/photo_links.py): 응답을 막지 않게 백그라운드로. 한 줄로 처리해 답 순서를 지킨다.
+_link_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="photo-links")
+
+
+def _queue_photo_links(user: dict, s: SessionState):
+    idx = next((i for i in range(len(s.conversation) - 1, -1, -1) if s.conversation[i].role == "user"), None)
+    if idx is None or not s.conversation[idx].include or s.conversation[idx].kind != "normal":
+        return                                        # 소극적인 답·넘어가기 → 글에 안 쓰는 답이라 연결하지 않음
+    answer = s.conversation[idx].content
+    question = photo_links.last_question(s.conversation, idx)
+    _link_pool.submit(_link_photos, user, s.session_id, answer, question)
+
+
+def _link_photos(user: dict, session_id: str, answer: str, question: str):
+    try:
+        photos = storage.list_photos(user["id"], session_id)
+        if not photos:
+            return
+        snapshot = _load(user, session_id)
+        linked = {link.photo_id for link in snapshot.photo_links}
+        call = None if DEMO_MODE else complete_json   # 데모: 코드 규칙만
+        found = photo_links.find_links(answer, question, photos, snapshot.article, linked, call)
+        if not found:
+            return
+        with session_lock(session_id):
+            latest = _load(user, session_id)
+            have = {link.photo_id for link in latest.photo_links}
+            latest.photo_links += [link for link in found if link.photo_id not in have]
+            _save(user, latest)
+    except Exception as e:  # noqa: BLE001 — 힌트일 뿐이라 실패해도 대화에 영향이 없게
+        print(f"[photo_links] 연결 실패: {e}")
 
 
 def _edit_request(user: dict, working: SessionState, message: str, instruction: str) -> dict:
@@ -493,7 +533,8 @@ def place_photos(session_id: str, req: PlaceRequest = PlaceRequest(), user: dict
     """사진 자동 배치. 글은 바꾸지 않고 문단 사이에만 넣는다. 이미 있는 사진 블록은 옮기지 않는다.
     사진 모델(Claude 또는 VibeHub 게이트웨이)이 있으면 모델로, 없거나 실패하면 코드 규칙(메뉴명·종류 낱말)으로 고른다."""
     snapshot = _load(user, session_id)
-    photos = storage.list_photos(user["id"], session_id)
+    said = photo_links.said_map(snapshot.photo_links)          # 답변 때 연결해 둔 사진 → 자리 힌트
+    photos = [{**p, "said": said[p["id"]]} if p["id"] in said else p for p in storage.list_photos(user["id"], session_id)]
     rhythm = photo_placement.rhythm_from_profile(storage.latest_profile(user["id"], ready_only=True))
     call = None if DEMO_MODE else (photo_placement.call_claude if claude.enabled() else None)
     verify_call = photo_placement.call_verify if call and os.getenv("PHOTO_VERIFY", "1") == "1" else None
@@ -580,6 +621,42 @@ def answer_photo_question(session_id: str, photo_id: str, req: PhotoAnswerReques
     return {"state": latest.public_view(), "added": added}
 
 
+@app.post("/api/sessions/{session_id}/cover")
+def recommend_cover(session_id: str, user: dict = Depends(current_user)):
+    """대표 사진 추천. 글·사진이 그대로면 저장된 추천을, 사용자가 고른 사진이 글에 있으면 그 사진을 그대로 돌려준다."""
+    snapshot = _load(user, session_id)
+    if cover_photo.still_valid(snapshot.cover, snapshot.article):
+        return {"state": snapshot.public_view()}
+    photos = photo_service.photos_view(user["id"], session_id, captioning=True)["photos"]
+    pick = cover_photo.recommend(photos, snapshot.article, complete_json)
+    with session_lock(session_id):
+        latest = _load(user, session_id)
+        if not cover_photo.still_valid(latest.cover, latest.article):   # 그사이 사용자가 고르지 않았으면
+            latest.cover = pick
+            _save(user, latest)
+    return {"state": latest.public_view()}
+
+
+class CoverRequest(BaseModel):
+    photo_id: str
+
+
+@app.put("/api/sessions/{session_id}/cover")
+def choose_cover(session_id: str, req: CoverRequest, user: dict = Depends(current_user)):
+    """사용자가 대표 사진을 직접 고른다 (글에 들어간 사진만). 다시 추천으로 바꾸지 않는다."""
+    with session_lock(session_id):
+        latest = _load(user, session_id)
+        if req.photo_id not in latest.article.placed_image_ids():
+            raise HTTPException(400, "글에 들어간 사진만 대표 사진으로 고를 수 있어요.")
+        prev = latest.cover
+        alts = [i for i in ([prev.photo_id, *prev.alternatives] if prev else []) if i != req.photo_id]
+        latest.cover = CoverPick(photo_id=req.photo_id, reason=prev.reason if prev and prev.photo_id == req.photo_id else "",
+                                 alternatives=alts[:cover_photo.MAX_ALTERNATIVES], chosen_by="user",
+                                 text_hash=latest.article.text_hash(), placed=latest.article.placed_image_ids())
+        _save(user, latest)
+    return {"state": latest.public_view()}
+
+
 class PhotoStatusRequest(BaseModel):
     status: Literal["active", "candidate", "excluded"]
 
@@ -623,7 +700,12 @@ def _analysis_settings():
 
 
 def _analysis_key(s, settings):
-    return final_analysis_service.cache_key(s.article, s.article_type, settings, DEMO_MODE, s.source_doc_id, s.source_url)
+    article = s.article
+    context = s.title_analysis_context
+    if context and context.get('body') == article.plain_text():
+        article = article.model_copy(update={'title': context['title']})
+    return final_analysis_service.cache_key(article, s.article_type, settings, DEMO_MODE, s.source_doc_id, s.source_url,
+        {"metrics": s.metrics.model_dump() if s.metrics else None, "must_have": s.must_have_fixed, "aspects": s.all_aspects})
 
 
 def _run_final_analysis(user, snapshot, settings, key):
@@ -632,9 +714,14 @@ def _run_final_analysis(user, snapshot, settings, key):
             # 데모의 가짜 검색 문서를 실제 비교 자료처럼 평가하지 않는다.
             result = {"status": "unavailable", "summary": None, "reason": "demo_mode"}
         else:
+            # 완료 시점 원문과 일치하는 지표를 재사용한다. 오래된 경우에만 기존 계산 함수를 호출한다.
+            metrics = snapshot.metrics
+            if metrics is None or metrics.text_hash != snapshot.article.text_hash():
+                metrics = compute_metrics(snapshot, complete_json,
+                    length_target(storage.latest_profile(user["id"], ready_only=True)))
             result = final_analysis_service.analyze(snapshot.article, snapshot.article_type, complete_json,
                 final_analysis_service.real_search, final_analysis_service.real_encode, settings,
-                snapshot.source_doc_id, snapshot.source_url)
+                snapshot.source_doc_id, snapshot.source_url, metrics=metrics)
         with session_lock(snapshot.session_id):
             latest = _load(user, snapshot.session_id)
             if _analysis_key(latest, settings) == key:
@@ -662,7 +749,7 @@ def get_final_analysis(session_id: str, user: dict = Depends(current_user)):
         key = _analysis_key(s, _analysis_settings())
         return final_analysis_service.public_result(s.final_analysis, key)
     except Exception:
-        return {"status": "unavailable", "summary": None}
+        return final_analysis_service.public_result({"status": "unavailable", "key": None}, None)
 
 
 @app.post("/api/sessions/{session_id}/analysis")
@@ -673,7 +760,7 @@ def start_final_analysis(session_id: str, user: dict = Depends(current_user)):
         settings = _analysis_settings()
         key = _analysis_key(s, settings)
     except Exception:
-        return {"status": "unavailable", "summary": None}
+        return final_analysis_service.public_result({"status": "unavailable", "key": None}, None)
     with _analysis_guard:
         with session_lock(session_id):
             s = _load(user, session_id)
@@ -682,13 +769,21 @@ def start_final_analysis(session_id: str, user: dict = Depends(current_user)):
             if cached['status'] in ('ready', 'unavailable'):
                 return cached
             if session_id in _analysis_jobs:
-                return {"status": "running", "summary": None}
+                return final_analysis_service.public_result({"status": "running", "key": None}, None)
             if len(_analysis_jobs) >= 8:
-                return {"status": "unavailable", "summary": None}
+                return final_analysis_service.public_result({"status": "unavailable", "key": None}, None)
             if s.needs_final():
-                return {"status": "not_analyzed", "summary": None}
+                return final_analysis_service.public_result({"status": "not_analyzed", "key": None}, None)
             s.final_analysis = {"status": "running", "key": key, "summary": None}
             _save(user, s)
             _analysis_jobs.add(session_id)
         _analysis_pool.submit(_run_final_analysis, user, s, settings, key)
-    return {"status": "running", "summary": None}
+    return final_analysis_service.public_result({"status": "running", "key": None}, None)
+
+
+# 독립 제목 추천/확정 API. 본문과 글 생성 로직은 수정하지 않는다.
+from .titles import service as title_service
+from .titles.api import router as title_router
+title_service.init_db()
+app.include_router(title_router(current_user, _load, _save, session_lock, _analysis_key,
+                               _analysis_settings, storage.latest_profile, complete_json))

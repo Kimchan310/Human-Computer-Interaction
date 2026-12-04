@@ -36,6 +36,7 @@ export type ArticleBody = { title: string; title_locked: boolean; blocks: Backen
 export const putArticle = (id: string, article: ArticleBody) =>
   request<StateResponse>(`/api/sessions/${id}/article`, { method: 'PUT', body: article });
 
-export type FinalAnalysisResult = { status: 'not_analyzed' | 'running' | 'ready' | 'unavailable'; summary: string | null };
+export type ArticleClassification = { where: string; what: string[] };
+export type FinalAnalysisResult = { status: 'not_analyzed' | 'running' | 'ready' | 'unavailable'; differentiation_strength: string | null; experiential_strength: string | null; improvement: string | null; classification?: ArticleClassification | null };
 export const startFinalAnalysis = (id: string) => request<FinalAnalysisResult>(`/api/sessions/${id}/analysis`, { method: 'POST' });
 export const getFinalAnalysis = (id: string) => request<FinalAnalysisResult>(`/api/sessions/${id}/analysis`);

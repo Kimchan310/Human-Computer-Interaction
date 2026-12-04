@@ -7,6 +7,7 @@ Step 4에서 더 물을 게 없으면 새 라운드. 종료: 새 글 없음 / �
 추가 동작
 - 메모로 시작: 메모 내용을 대화 맨 앞에 넣고, 메모를 바탕으로 첫 질문을 만든다.
 - '이 질문은 넘어갈게요': 그 질문(target)을 skipped에 넣고 이 글에서 다시 묻지 않는다.
+- 소극적인 답("기억 안 나", "그냥 그랬어"): 추가질문 없이 다음 꼬리질문으로. 그 답은 글에 쓰지 않는다.
 - '반영 없이 넘어가기'(include=False): 답변은 대화에 남기되 글에는 쓰지 않고, 추가질문 없이 다음 꼬리질문으로.
 - 경험 없음: 첫 라운드의 Step 1이 has_experience=false를 주면 검색하지 않고 주제 추천 안내(needs_topic).
 - AI 질문마다 짧은 공감(empathy)과 + 버튼으로 보는 질문 이유(reason)를 함께 저장한다.
@@ -48,6 +49,19 @@ EDIT_HINT = re.compile(
     r"옮겨|옮기|빼\s?줘|빼\s?주|빼\s?고|지워|지우|삭제|없애|말투|문체|어투|톤|바꿔|바꾸|고쳐|고치|수정|"
     r"줄여|늘려|합쳐|나눠|위로|아래로|앞으로|뒤로|맨\s?앞|맨\s?뒤|위치|순서|문장|문단|제목|짧게|길게|담백|자연스럽|"
     r"맞춤법|오타|오탈자|띄어쓰기|철자")
+# 소극적인 답("기억 안 나", "그냥 그랬어", "모르겠어요")이면 같은 주제를 더 파지 않고 다음 질문으로 넘어간다.
+# 짧은 답에만 적용한다 ("기억은 잘 안 나지만 노란 조명이 따뜻했어"처럼 내용이 있으면 그대로 진행).
+PASSIVE_MAX_CHARS = 20
+PASSIVE_HINT = re.compile(
+    r"기억\s*(이|은|도)?\s*(안|잘\s*안|없|나지\s*않|못)|생각\s*(이|은)?\s*(안|잘\s*안|없|나지\s*않)|"
+    r"모르겠|몰라|모름|글쎄|그냥\s*(그래|그랬|그럭저럭|뭐|보통|평범|무난|괜찮)|그저\s*그|그럭저럭|"
+    r"딱히|별로\s*(없|기억|생각|신경|관심|특별)|특별한\s*(건|게|것)?\s*없|신경\s*(안|못)\s*썼|"
+    r"관심\s*(없|이\s*없)|잘\s*모르|패스|넘어가|노코멘트|"
+    r"^(음+|흠+|그냥|글쎄요?|몰라요?|없어요?|없음|ㅇㅇ|ㄴㄴ|\.+)[.!~ ]*$")
+
+# 메모로 시작하는 첫 질문에는 참고 후기가 없으므로, 다른 사람 후기를 말하면 지어낸 것이다.
+REVIEW_MENTION = re.compile(r"다른\s*(분들|사람들|손님들|블로거)|후기|리뷰|많은\s*분들|많이들")
+MEMO_FALLBACK_QUESTION = "메모에 적어 두신 이야기, 조금 더 자세히 들려주실래요?"
 
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 
@@ -127,6 +141,12 @@ def wants_to_stop(message: str) -> bool:
     return any(p.replace(" ", "") in compact for p in STOP_PHRASES)
 
 
+def is_passive_answer(message: str) -> bool:
+    """답할 거리가 없다는 짧은 답인지 (기억 안 남·모름·그냥 그랬음 등)."""
+    message = message.strip()
+    return len(message.replace(" ", "")) <= PASSIVE_MAX_CHARS and bool(PASSIVE_HINT.search(message))
+
+
 def merge_aspects(into: dict, new: dict):
     for aspect, elements in new.items():
         target = into.setdefault(aspect, {})
@@ -148,7 +168,13 @@ class QuestionLoop:
         if memo_text:
             s.conversation.append(Message(role="user", content=memo_text, kind="memo"))
             system = _load("question_loop/opening_from_memo.md") + "\n\n" + self.writing_ai_prompt
-            r = self.llm("opening_from_memo", system, f"<memo>\n{memo_text}\n</memo>", SCHEMA_MEMO_OPENING)
+            user = f"<memo>\n{memo_text}\n</memo>"
+            r = self.llm("opening_from_memo", system, user, SCHEMA_MEMO_OPENING)
+            if REVIEW_MENTION.search(r.get("question") or ""):     # 없는 후기를 지어냄 → 한 번 다시
+                user += "\n\n(주의: 다른 사람들의 후기·리뷰를 언급하지 말고, 메모 내용만 근거로 물으세요.)"
+                r = self.llm("opening_from_memo", system, user, SCHEMA_MEMO_OPENING)
+                if REVIEW_MENTION.search(r.get("question") or ""):
+                    r = {"question": MEMO_FALLBACK_QUESTION, "reason": None, "empathy": r.get("empathy")}
             return s, self._ask(s, r["question"].strip(), "", "opening",
                                 reason=(r.get("reason") or "").strip() or None,
                                 empathy=(r.get("empathy") or "").strip())
@@ -169,6 +195,11 @@ class QuestionLoop:
             return self._finish(s, "user_stop")
         if not message:
             return reply_text(s.conversation[-1]) if s.conversation else _load("opening.md")
+
+        # 소극적인 답이면 같은 주제를 더 묻지 않는다: 글에 쓰지 않고(다시 묻지도 않게) 바로 다음 꼬리질문으로
+        if s.current_tail is not None and is_passive_answer(message):
+            s.conversation[-1].include = False
+            return self._next_tail_question(s)
 
         # 꼬리질문/추가질문에 대한 답이면 Step 5 (반영하지 않는 답이면 더 파고들지 않음)
         if include and s.current_tail is not None and s.followup_count < MAX_FOLLOWUPS:

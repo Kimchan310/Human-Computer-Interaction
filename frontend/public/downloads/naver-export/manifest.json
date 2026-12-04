@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "Good Navers 내보내기",
+  "version": "1.0.3",
+  "description": "Good Navers의 글과 사진을 네이버 편집기에 입력합니다. 발행은 직접 진행합니다.",
+  "permissions": [
+    "scripting",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://blog.naver.com/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "http://localhost/*",
+      "http://127.0.0.1/*"
+    ]
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA4NLyfKjVc0HxOP7GR3MWsiVQcRTCHYYZj5bUqfn8TRaQyDQx8PDjWX0rEDemp8LGbgX7dOZg5WoQyUXOp06iMBDevErOhdXylBMEt0N+OE1ZDuvjce68Mx+gEdFkTKah6SX1TaPrdkDRwAUpufxqQlMMHd2OF9DyOg2FtkKpRKrgvIc1kCrhJbl1oJDts9Iy9epXeFMD3DI+K0Mv+JyfykYWp/Rk5zSwLJJJH12kjsk9pCxMCldIvV2Fw4nJ/9HLPZYt6JxNsF+NflH4kJ0N7IxXKajld7UvVjzoxSsOaAImQux0ZnQUKCOBdf49kL6KTnomaTuUZLbPI2YM8NbLIwIDAQAB",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://blog.naver.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ]
+}

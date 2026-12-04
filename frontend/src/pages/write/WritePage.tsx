@@ -246,7 +246,10 @@ export function WritePage() {
         onUploadPhotos={(files) => void ws.uploadPhotos(files)}
         onInsertPhoto={(id, afterId) => ws.insertPhotos([id], afterId)}
         onMoveBlock={ws.moveBlock}
+        onMoveBlockTo={ws.moveBlockTo}
+        onInsertPhotoAt={ws.insertPhotoAt}
         onRemovePhoto={ws.removePhoto}
+        onUnplacePhoto={ws.unplacePhoto}
         onExcludePhoto={ws.excludePhoto}
         analyzing={ws.analyzing}
         placing={ws.placing}

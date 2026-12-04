@@ -2,25 +2,33 @@ import hashlib
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
-from . import differentiation, experience, summary
+from . import differentiation, experience, evaluation, classification
 from .config import Settings
 
 log = logging.getLogger(__name__)
 
 
-def cache_key(article, article_type, settings, demo=False, source_id=None, source_url=None):
-    data = [article.title, article.plain_text(), article_type, settings.fingerprint(), demo, source_id, source_url]
+def cache_key(article, article_type, settings, demo=False, source_id=None, source_url=None, completion_context=None):
+    data = [article.title, article.plain_text(), article_type, settings.fingerprint(), demo, source_id, source_url, completion_context]
     return hashlib.sha256(json.dumps(data, ensure_ascii=False).encode()).hexdigest()
 
 
 def public_result(record, key):
+    result = {'status': 'not_analyzed', 'differentiation_strength': None,
+              'experiential_strength': None, 'improvement': None, 'classification': None}
     if not record or record.get('key') != key:
-        return {'status': 'not_analyzed', 'summary': None}
-    # 내부 점수·유형·참고문서는 클라이언트로 보내지 않는다.
-    return {'status': record['status'], 'summary': record.get('summary') if record['status'] == 'ready' else None}
+        return result
+    result['status'] = record['status']
+    if record['status'] == 'ready':
+        for field in ('differentiation_strength', 'experiential_strength', 'improvement'):
+            result[field] = record.get(field)
+        if record.get('completion', {}).get('complete'):
+            result['improvement'] = None
+        result['classification'] = classification.public_value(record.get('classification'))
+    return result
 
 
-def analyze(article, article_type, complete_json, search, encode, settings, source_id=None, source_url=None):
+def analyze(article, article_type, complete_json, search, encode, settings, source_id=None, source_url=None, metrics=None):
     text = article.plain_text()
     if not text.strip() or len(text) > settings.max_chars:
         return {'status': 'unavailable', 'summary': None, 'reason': 'empty_or_input_limit'}
@@ -40,11 +48,15 @@ def analyze(article, article_type, complete_json, search, encode, settings, sour
             exp = exp_future.result()
         except Exception as e:
             log.info('Experience analysis unavailable: %s', type(e).__name__)
-            return {'status': 'unavailable', 'summary': None, 'article_type': article_type,
-                    'differentiation': diff, 'experiential_analysis': {'status': 'failed'}}
-    sentence, source = summary.generate(text, article.title, article_type, diff, exp, complete_json)
-    return {'status': 'ready', 'summary': sentence, 'article_type': article_type,
-            'differentiation': diff, 'experiential_analysis': exp, 'summary_source': source}
+            exp = {'status': 'failed', 'evidence': {}}
+    try:
+        feedback = evaluation.generate(text, article.title, diff, exp, metrics, complete_json)
+    except Exception as e:
+        log.info('Final evaluation unavailable: %s', type(e).__name__)
+        feedback = evaluation.fallback(metrics)
+    return {'status': 'ready', **feedback, 'article_type': article_type,
+            'differentiation': diff, 'experiential_analysis': exp,
+            'completion': evaluation.completion(metrics), 'classification': exp.get('classification')}
 
 
 def real_search(query, k):

@@ -1,17 +1,19 @@
 import json
 from pathlib import Path
 from ..llm import schema_errors
+from . import classification
 
 TYPES = ('REVIEW', 'VIVID', 'PERSONAL', 'NARRATIVE', 'EMOTIONAL', 'PRACTICAL', 'COMPARATIVE', 'INFORMATIONAL')
 SCORE = {'type': 'integer', 'enum': [0, 1, 2, 3]}
 SCHEMA = {
     'type': 'object', 'additionalProperties': False,
     'properties': {
+        'classification': classification.SCHEMA,
         'primary_type': {'type': 'string', 'enum': list(TYPES)},
         'type_scores': {'type': 'object', 'additionalProperties': False, 'required': list(TYPES), 'properties': {t: SCORE for t in TYPES}},
         'evidence': {'type': 'object', 'additionalProperties': False, 'required': list(TYPES),
                      'properties': {t: {'type': 'array', 'items': {'type': 'string'}} for t in TYPES}},
-    }, 'required': ['primary_type', 'type_scores', 'evidence'],
+    }, 'required': ['primary_type', 'type_scores', 'evidence', 'classification'],
 }
 
 
@@ -32,4 +34,5 @@ def analyze(text, article_type, complete_json, title=""):
     primary = result['primary_type'] if result['primary_type'] in winners else winners[0]
     others = sorted((t for t in TYPES if t != primary and scores[t] > 0), key=lambda t: -scores[t])
     return {'status': 'success', 'primary_type': primary, 'secondary_type': others[0] if others else None,
-            'type_scores': scores, 'evidence': evidence}
+            'type_scores': scores, 'evidence': evidence,
+            'classification': classification.public_value(result['classification'])}

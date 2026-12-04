@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 
-VERSION = 'final-analysis-v1'
+VERSION = 'final-analysis-v4-positive-strengths'
 
 @dataclass(frozen=True)
 class Settings:
@@ -39,7 +39,7 @@ class Settings:
     def fingerprint(self):
         prompts = Path(__file__).resolve().parents[2] / 'prompts'
         data = {'version': VERSION, 'settings': asdict(self),
-                'prompts': [(prompts / name).read_text() for name in ('analysis_experience.md', 'analysis_summary.md')],
+                'prompts': [(prompts / name).read_text() for name in ('analysis_experience.md', 'analysis_evaluation.md')],
                 'models': {key: os.getenv(key, '') for key in ('EMBED_MODEL', 'WRITER_MODEL', 'FAST_MODEL',
                             'LLM_ROUTE_ANALYSIS_EXPERIENCE', 'LLM_ROUTE_ANALYSIS_SUMMARY', 'ANALYSIS_TEMPERATURE')},
                 'corpus_revision': os.getenv('ANALYSIS_CORPUS_REVISION', '')}
