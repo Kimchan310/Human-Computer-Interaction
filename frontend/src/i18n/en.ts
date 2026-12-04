@@ -484,6 +484,8 @@ export const en: Record<string, string> = {
   "올린 사진": "Uploaded photo",
   "위로": "Up",
   "이 사진 빼기": "Remove this photo",
+  "사진 목록으로 내리기": "Move back to photo list",
+  "목록으로": "To list",
   "이 사진 안 쓰기": "Don't use this photo",
   "직접 넣거나 옮긴 사진은 Bloex가 옮기지 않아요": "Bloex won't move photos you added or moved",
   "다른 컷 {n}": "{n} other shot(s)",

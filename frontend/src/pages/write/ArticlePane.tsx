@@ -37,6 +37,7 @@ type Props = {
   onInsertPhoto: (photoId: string, afterId: string | null) => void;
   onMoveBlock: (blockId: string, dir: -1 | 1) => void;
   onRemovePhoto: (blockId: string, photoId: string) => void;
+  onUnplacePhoto: (blockId: string, photoId: string) => void;
   onExcludePhoto: (photoId: string) => void;
   analyzing: boolean;
   placing: boolean;
@@ -119,6 +120,7 @@ export function ArticlePane(p: Props) {
                       flash={p.flashIds.includes(b.id)}
                       onMove={(dir) => p.onMoveBlock(b.id, dir)}
                       onRemove={(photoId) => p.onRemovePhoto(b.id, photoId)}
+                      onUnplace={(photoId) => p.onUnplacePhoto(b.id, photoId)}
                     />
                   ) : null;
                 if (!b.id) return null;

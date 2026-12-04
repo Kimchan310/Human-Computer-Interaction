@@ -533,6 +533,20 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     [saveBlocks, setStatus],
   );
 
+  /** 글에서 사진 한 장을 사진 칸 목록('아직 글에 없는 사진')으로 내린다. 다시 눌러 넣을 수 있다. */
+  const unplacePhoto = useCallback(
+    (blockId: string, photoId: string) => {
+      const s = stateRef.current;
+      if (!s) return;
+      const blocks = s.article.blocks
+        .map((b) => (b.id === blockId ? { ...b, image_ids: (b.image_ids ?? []).filter((i) => i !== photoId), locked: true } : b))
+        .filter((b) => !isImageBlock(b) || (b.image_ids ?? []).length > 0);
+      if (photosRef.current.find((p) => p.id === photoId)?.status !== 'active') setStatus([photoId], 'active');
+      void saveBlocks(blocks);
+    },
+    [saveBlocks, setStatus],
+  );
+
   /** 글 속 사진을 같은 묶음의 다른 컷으로 바꾼다: 새 컷은 쓸 사진, 원래 사진은 후보로. 바꾼 블록은 잠근다. */
   const swapPhoto = useCallback(
     (blockId: string, fromId: string, toId: string) => {
@@ -611,6 +625,7 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     insertPhotos,
     moveBlock,
     removePhoto,
+    unplacePhoto,
     excludePhoto: (id: string) => setStatus([id], 'excluded'),
     restorePhoto: (id: string) => setStatus([id], 'active'),
     undo,

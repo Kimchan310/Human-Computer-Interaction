@@ -43,11 +43,12 @@ type BlockProps = {
   flash: boolean;
   onMove: (dir: -1 | 1) => void;
   onRemove: (photoId: string) => void;
+  onUnplace: (photoId: string) => void;
   onSwap: (fromId: string, toId: string) => void;
 };
 
 /** 글 속 사진 묶음: 한 장이면 크게, 여러 장이면 나란히. 비슷한 사진이 있으면 [다른 컷 N]으로 바꿀 수 있다. */
-export function PhotoBlock({ block, photos, first, last, flash, onMove, onRemove, onSwap }: BlockProps) {
+export function PhotoBlock({ block, photos, first, last, flash, onMove, onRemove, onUnplace, onSwap }: BlockProps) {
   const ids = block.image_ids ?? [];
   const [picking, setPicking] = useState<string | null>(null);
   const byId = new Map(photos.map((p) => [p.id, p]));
@@ -62,6 +63,9 @@ export function PhotoBlock({ block, photos, first, last, flash, onMove, onRemove
               <Flags flags={byId.get(id)?.flags} />
               <button type="button" className={styles.photoRemove} aria-label={t('이 사진 빼기')} title={t('이 사진 빼기')} onClick={() => onRemove(id)}>
                 <Icon name="close" size={12} strokeWidth={2.4} />
+              </button>
+              <button type="button" className={styles.photoUnplace} title={t('사진 목록으로 내리기')} onClick={() => onUnplace(id)}>
+                {t('목록으로')}
               </button>
               {alts.length > 0 && (
                 <button
