@@ -519,6 +519,33 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     [saveBlocks],
   );
 
+  /** 끌어 놓기: from번째 블록을 to 자리(원래 배열 기준 끼워 넣을 위치)로 옮긴다. 옮긴 블록은 잠근다. */
+  const moveBlockTo = useCallback(
+    (from: number, to: number) => {
+      const s = stateRef.current;
+      if (!s) return;
+      const blocks = [...s.article.blocks];
+      if (from < 0 || from >= blocks.length || to < 0 || to > blocks.length || to === from || to === from + 1) return;
+      const [b] = blocks.splice(from, 1);
+      blocks.splice(to > from ? to - 1 : to, 0, { ...b, locked: true });
+      void saveBlocks(blocks);
+    },
+    [saveBlocks],
+  );
+
+  /** 끌어 놓기: 사진 칸의 사진을 글의 at 자리에 넣는다. 뺐던 사진이면 다시 쓰기로. */
+  const insertPhotoAt = useCallback(
+    (photoId: string, at: number) => {
+      const s = stateRef.current;
+      if (!s || s.article.blocks.some((b) => (b.image_ids ?? []).includes(photoId))) return;
+      const blocks = [...s.article.blocks];
+      blocks.splice(Math.max(0, Math.min(at, blocks.length)), 0, { id: '', kind: 'image', text: '', image_ids: [photoId], locked: true });
+      if (photosRef.current.find((p) => p.id === photoId)?.status === 'excluded') setStatus([photoId], 'active');
+      void saveBlocks(blocks);
+    },
+    [saveBlocks, setStatus],
+  );
+
   /** 글에서 사진 한 장을 뺀다 → '뺀 사진'으로 (자동 배치·질문에 다시 쓰지 않음). 빈 사진 블록은 서버가 없앤다. */
   const removePhoto = useCallback(
     (blockId: string, photoId: string) => {
@@ -624,6 +651,8 @@ export function useWriteSession(sessionId: string, userKey: string, starter: Sta
     uploadPhotos,
     insertPhotos,
     moveBlock,
+    moveBlockTo,
+    insertPhotoAt,
     removePhoto,
     unplacePhoto,
     excludePhoto: (id: string) => setStatus([id], 'excluded'),

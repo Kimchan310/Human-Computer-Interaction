@@ -45,15 +45,27 @@ type BlockProps = {
   onRemove: (photoId: string) => void;
   onUnplace: (photoId: string) => void;
   onSwap: (fromId: string, toId: string) => void;
+  /** 끌어서 다른 자리로 옮기기 (놓을 자리는 ArticlePane이 정한다) */
+  draggable?: boolean;
+  dragging?: boolean;
+  onDragStart?: (e: React.DragEvent) => void;
+  onDragEnd?: () => void;
 };
 
 /** 글 속 사진 묶음: 한 장이면 크게, 여러 장이면 나란히. 비슷한 사진이 있으면 [다른 컷 N]으로 바꿀 수 있다. */
-export function PhotoBlock({ block, photos, first, last, flash, onMove, onRemove, onUnplace, onSwap }: BlockProps) {
+export function PhotoBlock({ block, photos, first, last, flash, onMove, onRemove, onUnplace, onSwap, draggable, dragging, onDragStart, onDragEnd }: BlockProps) {
   const ids = block.image_ids ?? [];
   const [picking, setPicking] = useState<string | null>(null);
   const byId = new Map(photos.map((p) => [p.id, p]));
   return (
-    <figure className={[styles.photoBlock, flash ? styles.flash : ''].join(' ')} aria-label={t('사진 {n}장', { n: ids.length })}>
+    <figure
+      className={[styles.photoBlock, flash ? styles.flash : '', draggable ? styles.photoDraggable : '', dragging ? styles.photoDragging : ''].join(' ')}
+      aria-label={t('사진 {n}장', { n: ids.length })}
+      title={draggable ? t('끌어서 다른 자리로 옮길 수 있어요') : undefined}
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+    >
       <div className={ids.length > 1 ? styles.photoRow : undefined}>
         {ids.map((id) => {
           const alts = alternatives(photos, id);
@@ -126,6 +138,9 @@ type TrayProps = {
   onUpload: (files: File[]) => void;
   onInsert: (id: string) => void;
   onExclude: (id: string) => void;
+  /** 끌어서 글 속 원하는 자리에 넣기 */
+  onDragPhoto?: (e: React.DragEvent, id: string) => void;
+  onDragEnd?: () => void;
 };
 
 /** 글 아래 사진 칸: 누르면 글에 넣는다. 뺀 사진은 흐리게, 누르면 다시 넣는다. */
@@ -163,8 +178,8 @@ export function PhotoTray(p: TrayProps) {
           </div>
           <div className={styles.trayGrid}>
             {unplaced.map((x) => (
-              <div key={x.id} className={styles.trayItem}>
-                <button type="button" className={styles.trayPick} title={t('글에 넣기')} onClick={() => p.onInsert(x.id)}>
+              <div key={x.id} className={styles.trayItem} draggable={!!p.onDragPhoto} onDragStart={(e) => p.onDragPhoto?.(e, x.id)} onDragEnd={p.onDragEnd}>
+                <button type="button" className={styles.trayPick} title={t('누르거나 글 속으로 끌어서 넣기')} onClick={() => p.onInsert(x.id)}>
                   <Thumb id={x.id} alt={altOf(x)} />
                 </button>
                 <Flags flags={x.flags} />
@@ -186,7 +201,13 @@ export function PhotoTray(p: TrayProps) {
           <div className={styles.trayLabel}>{t('뺀 사진 · Bloex가 다시 쓰지 않아요')}</div>
           <div className={styles.trayGrid}>
             {excluded.map((x) => (
-              <div key={x.id} className={[styles.trayItem, styles.trayExcluded].join(' ')}>
+              <div
+                key={x.id}
+                className={[styles.trayItem, styles.trayExcluded].join(' ')}
+                draggable={!!p.onDragPhoto}
+                onDragStart={(e) => p.onDragPhoto?.(e, x.id)}
+                onDragEnd={p.onDragEnd}
+              >
                 <button type="button" className={styles.trayPick} title={t('다시 글에 넣기')} onClick={() => p.onInsert(x.id)}>
                   <Thumb id={x.id} alt={altOf(x)} />
                 </button>

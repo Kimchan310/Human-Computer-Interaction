@@ -235,8 +235,22 @@
   }
 
 /* 사진: 글 속 사진 블록 + 아래 사진 칸 (pages/write/Photos.tsx) */
-.photoBlock { position: relative; margin: 0; padding: 6px; border-radius: 16px; border: 2px solid transparent; }
+.photoBlock { position: relative; margin: 0 auto; padding: 6px; border-radius: 16px; border: 2px solid transparent; max-width: 360px; }
+/* 글 속 사진은 작게: 한 장이면 세로 사진도 너무 길어지지 않게 높이를 묶는다 */
+.photoBlock .photoCell:only-child .photoImg { width: auto; max-width: 100%; max-height: 280px; margin: 0 auto; }
+.photoBlock .photoCell:only-child .photoLoading { max-height: 280px; }
 .photoBlock:hover { box-shadow: inset 0 0 0 1px var(--line); }
+.photoDraggable { cursor: grab; }
+.photoDraggable:active { cursor: grabbing; }
+.photoDragging { opacity: 0.4; }
+/* 끌어 놓을 자리 표시: 블록 사이에 가로 선 (자리를 밀지 않게 겹쳐 그린다) */
+.dropBefore, .dropAfter { position: relative; }
+.dropBefore::before, .dropAfter::after {
+  content: ''; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--sage-2); pointer-events: none; z-index: 2;
+}
+.dropBefore::before { top: -10px; }
+.dropAfter::after { bottom: -10px; }
+.trayItem[draggable='true'] { cursor: grab; }
 .photoRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
 .photoCell { position: relative; }
 .photoImg { display: block; width: 100%; height: auto; border-radius: 12px; }
@@ -281,8 +295,8 @@
 .trayExcluded:hover { opacity: 1; }
 .trayError { margin-top: 10px; padding: 8px 12px; border-radius: 12px; background: #fdf1ef; font-size: 12px; line-height: 1.6; }
 .linkBtn { border: 0; background: none; padding: 0; margin-top: 4px; font-size: 12px; text-decoration: underline; color: var(--muted); }
-.photoFlags { position: absolute; left: 6px; bottom: 6px; display: flex; gap: 4px; pointer-events: none; }
-.photoFlags span { padding: 1px 6px; border-radius: 4px; background: rgba(160, 50, 30, 0.85); color: #fff; font-size: 11px; font-family: var(--font); }
+.photoFlags { position: absolute; left: 4px; bottom: 4px; right: 4px; display: flex; flex-wrap: wrap; gap: 2px; pointer-events: none; }
+.photoFlags span { padding: 0 4px; border-radius: 3px; background: rgba(160, 50, 30, 0.85); color: #fff; font-size: 10px; line-height: 15px; font-family: var(--font); }
 .photoAltBtn {
   position: absolute; right: 6px; bottom: 6px; padding: 3px 8px; border: 0; border-radius: 12px;
   background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 12px; font-family: var(--font);
@@ -330,11 +344,20 @@
   background: var(--green); color: var(--bg); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
 }
 .photoPanel {
-  position: absolute; z-index: 5; left: 40px; bottom: 80px; width: min(560px, calc(100% - 80px)); max-height: min(440px, 60%);
+  position: absolute; z-index: 5; left: 40px; bottom: 80px; width: min(560px, calc(100% - 80px)); max-height: min(240px, 40%);
   display: flex; flex-direction: column; border-radius: 18px; border: 1px solid var(--line); background: var(--bg);
   box-shadow: 0 18px 48px rgba(24, 24, 27, 0.14); animation: panelUp 0.18s ease-out;
 }
 .photoPanelHead { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 4px 18px; font-size: 14px; }
 .photoPanelBody { min-height: 0; overflow-y: auto; padding: 0 18px 16px; }
 .photoPanelBody .tray { margin-top: 0; padding-top: 0; border-top: 0; }
+/* 패널 안에서는 사진을 작게 한 줄로 늘어놓고 옆으로 넘긴다 → 글을 덜 가린다 */
+.photoPanelBody .trayGrid {
+  grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 60px; gap: 6px;
+  overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin;
+}
+.photoPanelBody .trayLabel, .photoPanelBody .trayLabelRow { margin: 8px 0 6px; }
+.photoPanelBody .trayPick { border-radius: 10px; }
+.photoPanelBody .photoFlags { left: 2px; bottom: 2px; right: 2px; gap: 1px; }
+.photoPanelBody .photoFlags span { padding: 0 3px; font-size: 9px; line-height: 13px; }
 @keyframes panelUp { from { opacity: 0; transform: translateY(8px); } }
