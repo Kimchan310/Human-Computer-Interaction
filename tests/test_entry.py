@@ -312,3 +312,35 @@ def test_default_user_can_switch_default_style(monkeypatch):
     _, hp = start('someone')
     status(hp)
     assert client.post('/api/entry/default/change', json={'profile_id': 'other'}, headers=hp).status_code == 409
+
+
+@pytest.mark.parametrize('rss,expected', [
+    ('<rss><channel></channel></rss>', []),
+    ('<rss><channel><item><link>https://blog.naver.com/someone/123?fromRss=true</link></item></channel></rss>', ['123']),
+])
+def test_list_error_on_blog_without_public_posts_falls_back_to_rss(monkeypatch, rss, expected):
+    # 공개 글이 없는 블로그는 목록 API가 resultCode 'E'를 준다 → 재시도 오류가 아니라 RSS로 판정해야 한다.
+    import requests
+    from server.entry import crawler
+    list_error = '{"resultCode":"E","resultMessage":"일시적으로 목록보기 기능에 장애가 발생하였습니다."}'
+    class Response:
+        status_code = 200
+        def __init__(self, text): self.text, self.content = text, text.encode()
+        def raise_for_status(self): pass
+    class Session:
+        def __enter__(self): return self
+        def __exit__(self, *_): pass
+        def get(self, url, **kwargs):
+            if 'rss.blog' in url: return Response(rss)
+            if 'PostTitleListAsync' in url: return Response(list_error)
+            return Response("var blogId = 'someone'; <iframe id='mainFrame'>")
+    monkeypatch.setattr(requests, 'Session', Session)
+    monkeypatch.setattr(crawler.time, 'sleep', lambda _: None)
+    if not expected:
+        assert crawler.fetch_public_posts('someone') == []
+    else:
+        with pytest.raises(EntryError):  # PostView 본문이 없으므로 본문 확인 단계까지 진행됐는지만 본다
+            crawler.fetch_public_posts('someone')
+    with pytest.raises(EntryError) as err:
+        crawler.parse_rss_log_nos(b'<html>blocked</html>')
+    assert err.value.code == 'crawl_error'

@@ -93,6 +93,7 @@ def test_gives_up_after_two_bad_outputs(fake):
 def test_missing_key_is_clear_error(monkeypatch):
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     monkeypatch.delenv("FAST_API_KEY", raising=False)
+    monkeypatch.delenv("MINIAPP_LLM_API_KEY", raising=False)  # server/.env가 로드돼 있으면 게이트웨이 키로 대체된다
     llm._clients.clear()
     with pytest.raises(llm.LLMError, match="DEEPSEEK_API_KEY"):
         llm._make_client(llm.tier_config("fast"))
