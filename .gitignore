@@ -15,6 +15,7 @@ db/raw/*
 rag/index/*
 !rag/index/.gitkeep
 db/processed/*
+!db/processed/where_what_labels.json
 !db/processed/.gitkeep
 db/crawler/monthly_posts/
 
