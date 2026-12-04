@@ -4,7 +4,7 @@ from dataclasses import replace
 import pytest
 
 from server.analysis.config import Settings
-from server.analysis import differentiation as diff, experience, summary, service
+from server.analysis import differentiation as diff, evaluation, experience, summary, service
 from server.state import Article, Block, SessionState
 
 TEXT = '창가에 앉으니 부드러운 햇빛이 테이블 위로 길게 들어왔어요. 저는 평소보다 쌉싸름한 커피 향이 오래 남아 천천히 마시게 되었어요.'
@@ -110,24 +110,36 @@ def test_summary_rejects_grades_judgments_and_suggestions(bad):
     assert not summary.acceptable(bad, False)
 
 
-def test_retrieval_failure_still_returns_grounded_experience_summary():
+FIRST = '창가에 앉으니 부드러운 햇빛이 테이블 위로 길게 들어왔어요.'
+
+
+def test_retrieval_failure_still_returns_grounded_experience_strength():
     def failing(*_): raise RuntimeError('index missing')
     calls = []
     def llm(step, *_):
         calls.append(step)
-        return response() if step == 'analysis_experience' else {'summary': '완성된 글은 인터넷에서 유일한 글이에요.'}
+        if step == 'analysis_experience':
+            return response(quote=FIRST)
+        return {'differentiation_strength': {'quote': '', 'explanation': '비교할 글이 없어요.'},
+                'experiential_strength': {'quote': FIRST, 'explanation': '햇빛이 드는 장면을 그대로 그려 현장감이 살아 있어요.'}}
     article = Article(title='카페', blocks=[Block(text=TEXT)])
     result = service.analyze(article, None, llm, failing, None, Settings())
     assert result['status'] == 'ready'
     assert result['differentiation']['status'] == 'failed'
-    assert summary.acceptable(result['summary'], False)
+    # 비교 근거가 없으면 차별점은 꾸미지 않고 일반 문장, 경험 장점은 원문 인용으로만
+    assert result['differentiation_strength'] == evaluation.GENERAL_STRENGTHS['differentiation_strength']
+    assert result['experiential_strength'].startswith(f'“{FIRST}”')
+    assert result['classification'] == {'where': '카페', 'what': ['음료']}
     assert calls == ['analysis_experience', 'analysis_summary']
 
 
-def test_experience_failure_does_not_invent_summary():
+def test_experience_failure_does_not_invent_strengths():
     def failing(*_): raise RuntimeError('llm unavailable')
     result = service.analyze(Article(blocks=[Block(text=TEXT)]), None, failing, lambda *_: [], None, Settings())
-    assert result['status'] == 'unavailable' and result['summary'] is None
+    assert result['status'] == 'ready'
+    for key in ('differentiation_strength', 'experiential_strength'):
+        assert result[key] == evaluation.GENERAL_STRENGTHS[key]
+    assert result['improvement'] is None and result['classification'] is None
 
 
 def test_cache_invalidation_and_public_redaction():
@@ -138,9 +150,16 @@ def test_cache_invalidation_and_public_redaction():
     assert key != service.cache_key(a, 'restaurant', settings)
     assert key != service.cache_key(a, None, replace(settings, high=.5))
     assert key != service.cache_key(a.model_copy(update={'title':'변경'}), None, settings)
-    record = {'key': key, 'status':'ready', 'summary':'소개 문장', 'score':.9, 'differentiation':{'level':'HIGH'}}
-    assert service.public_result(record,key) == {'status':'ready', 'summary':'소개 문장'}
-    assert service.public_result(record,'other')['summary'] is None
+    assert key != service.cache_key(a, None, settings, completion_context={'metrics': None, 'must_have': ['주차']})
+    record = {'key': key, 'status':'ready', 'differentiation_strength':'장점 1', 'experiential_strength':'장점 2',
+              'improvement':'제안', 'classification':{'where':'카페','what':['음료','불명확']},
+              'score':.9, 'differentiation':{'level':'HIGH'}}
+    assert service.public_result(record,key) == {'status':'ready', 'differentiation_strength':'장점 1',
+        'experiential_strength':'장점 2', 'improvement':'제안', 'classification':{'where':'카페','what':['음료']}}
+    # 완성 기준을 다 채운 글에는 보완 제안을 보여 주지 않는다
+    assert service.public_result({**record, 'completion': {'complete': True}}, key)['improvement'] is None
+    other = service.public_result(record,'other')
+    assert other['status'] == 'not_analyzed' and other['differentiation_strength'] is None
     state = SessionState(final_analysis=record)
     assert 'final_analysis' not in state.public_view()
 

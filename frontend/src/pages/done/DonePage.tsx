@@ -67,7 +67,11 @@ export function DonePage() {
     markDraft(userKey, id);
     if (state.finished) {
       setWorking(t('이어서 물어볼 준비 중…'));
-      try { await continueSession(id); } catch { /* 기존 동작 유지 */ }
+      try {
+        await continueSession(id);
+      } catch {
+        // 기존 동작 유지
+      }
     }
     navigate(`/write/${id}`);
   };
