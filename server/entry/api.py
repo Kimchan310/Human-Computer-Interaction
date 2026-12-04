@@ -5,7 +5,7 @@ from uuid import UUID
 import threading
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from . import default_profiles, pin as pins, store
+from . import default_profiles, pin as pins, publish, store
 from .crawler import EntryError, fetch_public_posts, normalize_blog_id, sufficient_posts
 from .. import storage
 from ..style_profile import extract_profile
@@ -225,6 +225,18 @@ def make_router(session_user, complete_json):
     def refresh_status(user=Depends(session_user)):
         """동기화 진행: 분석 중이면 profile.status가 building. 실패했으면 error에 이유 (이전 문체는 그대로)."""
         return {'profile': storage.latest_profile(user['id']), 'error': REFRESH_ERRORS.get(user['id'])}
+
+    @router.get('/publish-cycle')
+    def publish_cycle(user=Depends(session_user)):
+        """[프로필 > 발행 주기] 내 블로그 최근 글 30개로 주간 · 월간 발행 수 (표본 블로거와 같은 기준).
+        reason: no_blog(블로그 ID 없이 들어옴) · few_posts(글이 2개 미만) · error(네이버를 못 읽음)"""
+        entry = store.entry_for(user['id'])
+        if not entry or not entry['blog_id']:
+            return {'mine': None, 'reason': 'no_blog'}
+        try:
+            return publish.cycle_for(entry['blog_id'])
+        except publish.PublishError as e:
+            return {'mine': None, 'reason': 'error', 'message': str(e)}
 
     @router.get('/defaults')
     def defaults():

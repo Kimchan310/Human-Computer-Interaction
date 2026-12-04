@@ -4,11 +4,14 @@
  * 1. 유형 분석: 음식 글이 어디서(장소) · 무엇을(음식) 다뤘는지 도넛 2개
  * 2. 키워드 분석: 트렌드 키워드를 골라 블로그 언급 비율과 검색 지수를 한 그래프에 (각각 최고 = 100으로 맞춰 모양 비교)
  * 3. 생명주기 타임라인: 쇼핑 관심도가 정점의 20% 이상이던 기간을 키워드마다 막대로
+ * 4. 계절 트렌드: 계절마다 두드러진 음식 키워드와 함께 나온 단어를 연관어 네트워크로 (SeasonTrend.tsx)
  */
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import raw from './insightData.json';
 import styles from './Insight.module.css';
 import { t } from '../../i18n';
+import { HowToRead } from './HowToRead';
+import { SeasonTrend } from './SeasonTrend';
 
 type Count = { name: string; count: number };
 type Keyword = {
@@ -84,6 +87,7 @@ export function Insight() {
         <Types />
         <KeywordTrend name={keyword} names={shown} onPick={setKeyword} />
         <Lifecycle />
+        <SeasonTrend />
       </div>
     </section>
   );
@@ -468,54 +472,6 @@ function weekOf(d: string, withYear = false): string {
   // 달도 번역한다: '3월' → 영어 'Mar' (그래서 'Mar week 4')
   const md = t('{m} {w}', { m: t(MONTHS[m - 1]), w });
   return withYear ? t('{y}년 {md}', { y: String(y).slice(2), md }) : md;
-}
-
-/** ⓘ: 마우스를 올리거나 누르면 그래프 읽는 법이 작은 말풍선으로 뜬다 (생명주기 · 키워드 분석) */
-function HowToRead({ lines }: { lines: string[] }) {
-  const [open, setOpen] = useState(false);
-  const [pinned, setPinned] = useState(false);
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!pinned) return;
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)) {
-        setPinned(false);
-        setOpen(false);
-      }
-    };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', close);
-    return () => {
-      document.removeEventListener('pointerdown', close);
-      document.removeEventListener('keydown', close);
-    };
-  }, [pinned]);
-  return (
-    <span className={styles.infoWrap} ref={ref} onMouseEnter={() => setOpen(true)} onMouseLeave={() => !pinned && setOpen(false)}>
-      <button
-        type="button"
-        className={styles.infoBtn}
-        aria-label={t('이 그래프 읽는 법')}
-        aria-expanded={open}
-        onClick={() => {
-          setPinned(!pinned);
-          setOpen(!pinned);
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => !pinned && setOpen(false)}
-      >
-        i
-      </button>
-      {open && (
-        <span className={styles.infoTip} role="tooltip">
-          <b>{t('이 그래프 읽는 법')}</b>
-          {lines.map((l) => (
-            <span key={l}>{l}</span>
-          ))}
-        </span>
-      )}
-    </span>
-  );
 }
 
 function Lifecycle() {

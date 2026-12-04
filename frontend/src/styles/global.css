@@ -1,7 +1,7 @@
 /* 디자인 토큰: design/DESIGN.md 3장. 컴포넌트에는 색 값을 직접 적지 않고 이 변수만 쓴다. */
 :root {
   --bg: #ffffff;            /* 기본 바탕 */
-  --bg-soft: #f8f8f5;       /* 글쓰기 대화창 바탕 */
+  --bg-soft: #f8f8f5;       /* 대시보드 카드 바탕 */
   --ink: #18181b;           /* 본문 글자, 기본 버튼, 내 말풍선, 그래프 주 선 */
   --ink-2: #3f3f46;
   --heading: #2c2a26;       /* 섹션 제목 (유형 분석, 키워드 분석, 생명주기, 프로필 말투·글 구조 박스) */         /* 보조 글자 */
@@ -41,12 +41,15 @@
   --shadow-input: 0 10px 30px rgba(24, 24, 27, 0.06);
   --shadow-tab: 0 1px 2px rgba(24, 24, 27, 0.12);
   --shadow-seg: 0 1px 3px rgba(24, 24, 27, 0.1);
+  --season-node: #bad0af;    /* 계절 트렌드: 노드 가운데 색 (배경 세이지보다 살짝 진하게) */
+  --season-ring: rgba(70, 78, 62, 0.32); /* 계절 트렌드: 노드 감싸는 선, 연결선 */
   --navy: #24395c;          /* 생명주기: 진행 중 막대 */
   --navy-soft: #a7b5cc;     /* 생명주기: 끝난 막대 */
   --navy-deep: #111c30;     /* 생명주기: 정점 세로선 */
   --ring: 0 0 0 4px rgba(124, 203, 134, 0.22);
 
   --font: 'Noto Sans KR', system-ui, sans-serif;
+  --font-board: 'NanumSquare', 'Malgun Gothic', system-ui, sans-serif; /* 계절 트렌드 보드 글자 */
 }
 
 * { box-sizing: border-box; }

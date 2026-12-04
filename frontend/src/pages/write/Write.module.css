@@ -94,7 +94,14 @@
 .splitter:hover span { background: var(--muted); }
 
 /* ---------------------------------------------------------------- 오른쪽: 대화창 */
-.chat { min-width: 440px; max-width: 760px; height: 100%; display: flex; flex-direction: column; background: var(--bg-soft); }
+/* 대화 배경: 홈 화면처럼 세이지 · 연두가 은은하게 번지는 그라데이션 (홈의 blobA/blobB 색) */
+.chat {
+  min-width: 440px; height: 100%; display: flex; flex-direction: column;
+  background:
+    radial-gradient(ellipse 90% 55% at 100% 8%, color-mix(in srgb, var(--sage) 55%, transparent), transparent 70%),
+    radial-gradient(ellipse 85% 50% at 0% 92%, color-mix(in srgb, var(--green-soft) 80%, transparent), transparent 70%),
+    var(--bg);
+}
 .chatHead {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 18px 24px;
   border-bottom: 1px solid var(--line); background: var(--bg);
@@ -106,9 +113,7 @@
 }
 .chatName { display: flex; flex-direction: column; }
 .chatName strong { font-size: 16px; font-weight: 700; }
-.status { font-size: 12px; color: var(--green-ink); display: inline-flex; align-items: center; gap: 5px; }
 .statusPaused { font-size: 12px; color: var(--muted); }
-.statusDot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 .pill {
   border: 1px solid #e5e8eb; padding: 8px 14px; border-radius: 999px; background: var(--bg); font-size: 13px; font-weight: 600; color: var(--ink-2);
 }
@@ -169,7 +174,7 @@
 }
 
 /* ---------------------------------------------------------------- 입력 영역 */
-.composer { padding: 14px 20px 18px; border-top: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; gap: 10px; }
+.composer { padding: 14px 20px 18px; background: transparent; display: flex; flex-direction: column; gap: 10px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .chip {
   border: 1px solid #e5e8eb; padding: 6px 12px; border-radius: 999px; background: var(--bg); font-size: 13px; color: var(--ink-2);
@@ -309,9 +314,11 @@
 .photoAuto {
   padding: 4px 8px; border-radius: 6px; background: var(--green-soft); color: var(--ink); font-size: 11px;
 }
-.trayLabelRow { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 8px; }
+.trayLabelRow { display: flex; justify-content: space-between; align-items: center; margin: 14px 0 8px; }
 .trayLabelRow .trayLabel { margin: 0; }
-.trayLabelRow .linkBtn { margin-top: 0; }
+/* 사진 패널 [Bloex가 자리 찾아 넣기]: 밑줄 없는 차콜 글씨 */
+.trayLabelRow .linkBtn { margin-top: 0; padding: 6px 12px; border-radius: 8px; background: var(--fill); font-size: 14px; font-weight: 600; color: var(--ink); text-decoration: none; cursor: pointer; transition: filter 0.15s; }
+.trayLabelRow .linkBtn:hover:not(:disabled) { filter: brightness(0.95); }
 
 /* 글 완성 뒤 남은 사진 질문 (Photos.tsx PhotoQuestionCard) */
 .photoQList { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
