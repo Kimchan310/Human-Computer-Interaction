@@ -273,6 +273,7 @@ export const en: Record<string, string> = {
   "복사했어요": "Copied",
   "네이버 블로그용으로 복사": "Copy for Naver Blog",
   "더 쓰러 가기": "Write more",
+  "아직 글이 없어요. [더 쓰러 가기]로 이야기를 들려주세요.": "No content yet. Tap [Write more] to tell your story.",
   "수정하러 가기": "Edit post",
   "고친 글을 저장하는 중…": "Saving your edits…",
   "비워 두면 이 문단을 지워요": "Leave empty to delete this paragraph",
