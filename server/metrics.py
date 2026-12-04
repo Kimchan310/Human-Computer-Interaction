@@ -84,6 +84,17 @@ def compute_progress(chars: int, target: int, coverage, distinct_count: int) -> 
     return round(min(1.0, progress), 4), round(length, 4)
 
 
+def keep_progress(prev: Metrics | None, new: Metrics) -> Metrics:
+    """글이 줄지 않았는데 진행도가 내려가지 않게 이전 값을 유지한다.
+
+    LLM 판정(나만의 이야기·다룬 항목)이 실행마다 흔들리거나, 필수 항목이 뒤늦게 생겨
+    coverage 몫(35%)이 0부터 다시 시작하면, 글을 더 썼는데도 진행도가 떨어질 수 있다.
+    사용자가 글을 지워 분량이 줄었을 때만 내려가는 것을 허용한다."""
+    if prev is None or new.length_ratio < prev.length_ratio or new.progress >= prev.progress:
+        return new
+    return new.model_copy(update={"progress": prev.progress})
+
+
 def split_sentences(text: str) -> list:
     parts = re.split(r"(?<=[.!?。~])\s+|\n+", text)
     return [p.strip() for p in parts if len(p.strip()) >= MIN_SENTENCE_CHARS]

@@ -178,3 +178,16 @@ def test_missing_style_profile_has_fallback():
     from server.draft_writer import style_section
     assert "해요체" in style_section(None)
     assert "해요체" in style_section({"features": {}})
+
+
+def test_keep_progress_does_not_drop_unless_text_shrinks():
+    from server.metrics import keep_progress
+    prev = Metrics(progress=0.37, length_ratio=0.4)
+    # 글은 늘었는데 필수 항목이 새로 생기거나 LLM 판정이 흔들려 계산값이 내려감 → 이전 값 유지
+    assert keep_progress(prev, Metrics(progress=0.14, length_ratio=0.45)).progress == 0.37
+    # 올라가면 새 값
+    assert keep_progress(prev, Metrics(progress=0.5, length_ratio=0.45)).progress == 0.5
+    # 사용자가 글을 지워 분량이 줄면 내려가도 됨
+    assert keep_progress(prev, Metrics(progress=0.2, length_ratio=0.3)).progress == 0.2
+    # 이전 지표가 없으면 그대로
+    assert keep_progress(None, Metrics(progress=0.1)).progress == 0.1

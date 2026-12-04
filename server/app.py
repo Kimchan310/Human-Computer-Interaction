@@ -63,7 +63,7 @@ from . import photos as photo_files  # noqa: E402
 from . import storage  # noqa: E402
 from .draft_writer import (apply_edit_output, apply_user_edit, edit_by_request, merge_draft,  # noqa: E402
                            style_section, write_draft)
-from .metrics import compute_metrics, length_target  # noqa: E402
+from .metrics import compute_metrics, keep_progress, length_target  # noqa: E402
 from .question_loop import QuestionLoop, wants_to_stop  # noqa: E402
 from .state import Article, Block, CoverPick, SessionState  # noqa: E402
 from .style_profile import fetch_latest_posts  # noqa: E402
@@ -459,6 +459,7 @@ def _update_progress(user: dict, s: SessionState, profile) -> SessionState:
         latest = _load(user, s.session_id)
         if latest.article.text_hash() != metrics.text_hash:   # 그사이 사용자가 글을 고침 → 다음 반영 때 계산
             return latest
+        metrics = keep_progress(latest.metrics, metrics)   # 글이 줄지 않았으면 진행도는 내려가지 않음
         latest.metrics = metrics
         if metrics.progress >= 1:
             loop.complete(latest)
@@ -473,7 +474,7 @@ def update_metrics(session_id: str, user: dict = Depends(current_user)):
     metrics = _llm_errors(lambda: compute_metrics(snapshot, complete_json, target))
     with session_lock(session_id):
         latest = _load(user, session_id)
-        latest.metrics = metrics
+        latest.metrics = keep_progress(latest.metrics, metrics)
         _save(user, latest)
     return {"state": latest.public_view()}
 
