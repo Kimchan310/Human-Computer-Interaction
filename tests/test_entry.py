@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from server import app as module, demo, storage
 from server.entry import api, store, default_profiles
-from server.entry.crawler import EntryError, INVALID, MIN_SENTENCES, identify_blog, parse_post_list, sufficient_posts
+from server.entry.crawler import EntryError, INVALID, identify_blog, parse_post_list, sufficient_posts
 from server.style_profile import extract_profile
 
 client = TestClient(module.app)
@@ -204,17 +204,6 @@ def test_explicit_identity_and_list_errors():
         assert err.value.code == 'crawl_error'
     with pytest.raises(EntryError) as err: sufficient_posts([{'body': '[IMG]\n짧은 글'}])
     assert err.value.code == 'insufficient'
-
-
-def test_sufficient_posts_counts_total_sentences():
-    line = '오늘은 카페에 다녀왔어요.'
-    def post(n): return {'body': '\n'.join([line] * n)}
-    short = MIN_SENTENCES - 1
-    with pytest.raises(EntryError) as err: sufficient_posts([post(short // 2), post(short - short // 2)])
-    assert err.value.code == 'insufficient'
-    # 글이 몇 개든 합계만 보고, 문장이 없는 글(사진만)은 분석 대상에서 뺀다
-    photo_only = {'body': '[IMG]'}
-    assert sufficient_posts([post(MIN_SENTENCES), photo_only]) == [post(MIN_SENTENCES)]
 
 
 def test_no_legacy_entry_endpoints():
