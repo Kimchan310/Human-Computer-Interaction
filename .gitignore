@@ -5,6 +5,8 @@ __pycache__/
 
 # 비밀 값
 .env
+*.pem
+extension/.private/
 
 # 데이터 (원본 크롤링 결과·생성물)
 db/urls.txt

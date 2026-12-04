@@ -23,34 +23,33 @@
    DEMO_MODE=1 python -m uvicorn server.app:app --port 8000
    ```
 
-2. Chrome 주소창에 `chrome://extensions`를 입력합니다. 개발자 모드를 켜고 **압축해제된 확장 프로그램을 로드**로 이 `extension/` 폴더를 선택합니다.
-3. 표시된 확장 ID를 복사해 `frontend/.env.local`에 설정합니다. 확장 ID는 비밀이 아닙니다.
+2. 앱의 **확장 프로그램 설치 안내 → 확장 프로그램 ZIP 다운로드**를 누르거나 `frontend/public/downloads/naver-export.zip`을 받아 압축을 풉니다.
+3. `chrome://extensions`에서 개발자 모드를 켜고 **압축해제된 확장 프로그램을 로드**로 `manifest.json`이 있는 폴더를 선택합니다. 개발자는 저장소의 `extension/` 폴더를 직접 로드해도 됩니다.
+4. 프런트 실행: `cd frontend && npm ci && npm run dev`.
+5. `http://localhost:5173`에서 내보내기를 사용합니다. 네이버 로그인과 최종 발행은 직접 진행합니다.
 
-   ```dotenv
-   VITE_NAVER_EXTENSION_ID=여기에_32자리_확장_ID
-   ```
+고정 ID: **`plphedodefbgnpdlmddoaldkihbpmpen`**. 설치 경로와 PC가 달라도 같은 manifest 공개키를 사용하면 동일합니다. 사용자는 ID 입력이나 환경변수 수정이 필요 없습니다. 기존에 설치한 키 없는 확장은 제거하고 새 ZIP으로 설치하세요. 로컬 개발 서버가 실행 중이었다면 환경변수 반영을 위해 재시작하세요.
 
-4. 프런트 실행:
+## 공개키와 배포 ZIP
 
-   ```sh
-   cd frontend
-   npm ci
-   npm run dev
-   ```
-
-5. `http://localhost:5173`에서 글을 완료하고 내보내기 패널을 사용합니다. 기존 3000 포트 정적 UI와 혼동하지 마세요. 로그인은 네이버 탭에서 사용자가 직접 합니다.
-
-확장 프로그램은 사용자별 최초 설치가 필요합니다. 내용 변경 시 새로고침은 필요 없으며, **확장 코드 자체를 개발 중 수정한 경우에만** 확장 관리 화면에서 다시 로드합니다. 환경변수 수정 시 Vite를 재시작합니다. 사용자마다 unpacked 확장 ID가 다를 수 있으므로 배포 시 고정된 배포 확장 ID를 설정해야 합니다. Chrome 웹스토어 등록은 수행하지 않았습니다.
+- `manifest.json`의 `key`는 RSA 공개키의 DER/SPKI를 Base64로 인코딩한 값입니다. 공개키 DER의 SHA-256 앞 16바이트를 16진수로 표현하고 0–f를 a–p로 치환해 ID를 계산합니다.
+- 최초 생성한 비공개 키는 `extension/.private/naver-export.pem`에만 보관합니다(파일 권한 600). `.private/`와 `*.pem`은 Git에서 제외되며 ZIP에도 포함하지 않습니다. 별도 안전한 위치에 백업하세요. ZIP 재생성이나 압축해제 설치에는 비공개 키가 필요하지 않습니다. 공개키를 재생성하면 ID가 달라집니다.
+- 저장소 루트에서 `python3 extension/scripts/package.py`로 ZIP을 재생성합니다. manifest를 포함한 런타임 파일 5개만 명시적으로 포함하며 테스트·환경변수·비공개 키는 제외합니다.
+- 출력: `frontend/public/downloads/naver-export.zip`. 프런트 빌드 시 정적 다운로드 파일로 포함됩니다. 프런트를 재빌드·배포하면 설치 안내에서 다운로드할 수 있습니다.
+- `frontend/.env.example`과 로컬 `.env.local`에 고정 ID를 반영했습니다. 환경변수가 없거나 비어 있어도 웹앱은 같은 ID를 기본값으로 사용합니다. 운영 환경에 예전 `VITE_NAVER_EXTENSION_ID`가 설정되어 있다면 제거하거나 위 ID로 맞춘 뒤 재빌드하세요.
+- Chrome 웹스토어 등록은 수행하지 않았습니다. 이 ZIP은 압축해제 설치용입니다. 향후 웹스토어 배포 시에는 스토어가 부여하는 ID/공개키와의 일치를 별도로 확인해야 합니다.
 
 ## 배포 환경 설정
 
-실제 주소가 아직 제공되지 않았으므로 현재 허용 주소는 localhost:5173과 127.0.0.1:5173입니다. 배포 시 세 곳을 맞춥니다.
+현재 허용 origin은 `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:5190`, `http://127.0.0.1:5190`입니다. 실제 서비스 주소는 저장소 설정에서 확인되지 않았습니다. 운영자가 배포 전에 다음을 반영해야 합니다(사용자별 설정 아님).
 
-1. `config.js`의 ALLOWED_ORIGINS에 정확한 HTTPS origin을 추가.
-2. `manifest.json`의 externally_connectable.matches에 해당 주소의 `https://서비스도메인/*` 추가.
-3. 해당 확장 ID를 프런트 빌드 환경의 VITE_NAVER_EXTENSION_ID에 설정 후 재빌드.
+1. `config.js`의 `ALLOWED_ORIGINS`에 실제 웹앱의 정확한 HTTPS origin을 추가합니다(경로·끝 슬래시 제외).
+2. `manifest.json`의 `externally_connectable.matches`에 같은 웹앱의 `https://서비스도메인/*` 패턴을 추가합니다. 백엔드 API 주소가 아니라 사용자가 접속하는 프런트 주소입니다.
+3. ZIP 재생성 후 프런트를 빌드·배포합니다. 이미 설치한 사용자도 새 ZIP으로 업데이트하고 확장을 다시 로드해야 합니다.
 
-개발용 manifest 패턴은 포트 제한이 없으므로 background에서 정확한 origin/포트를 다시 검증합니다. 네이버 권한은 blog.naver.com에만 요청합니다. 외부 페이지 메시지와 프레임 메시지를 별도로 검증합니다.
+개발용 manifest 패턴은 포트 제한이 없으므로 background에서 정확한 origin/포트를 다시 검증합니다. 네이버 권한은 blog.naver.com에만 요청합니다. 기존 PING → EXPORT → STATUS와 내부 CLAIM/RESULT 통신은 유지합니다.
+
+참고: [Chrome manifest key](https://developer.chrome.com/docs/extensions/reference/manifest/key), [externally_connectable](https://developer.chrome.com/docs/extensions/reference/manifest/externally-connectable).
 
 ## 상태·중복·개인정보 처리
 
@@ -102,7 +101,7 @@ python -m pytest tests/test_api.py tests/test_draft_and_metrics.py tests/test_ll
 
 **최종 발행 버튼은 누르지 않습니다.** 기존 PoC의 사용자 검증과 이번 통합 버전 검증은 별개입니다.
 
-1. 확장 설치/ID 설정 후 웹 버튼만으로 네이버 새 탭이 열리는지.
+1. ZIP으로 확장 설치 후 ID 설정 없이 웹 버튼만으로 네이버 새 탭이 열리는지.
 2. 제목과 텍스트 전용 글이 정확히 들어가고 완료 표시되는지.
 3. 공개 테스트 이미지 3개를 문단 사이 서로 다른 위치에 배치하고 순서·캡션·실제 이미지 표시 확인.
 4. 글을 바꿔 다시 내보내도 확장을 재로드할 필요가 없는지.

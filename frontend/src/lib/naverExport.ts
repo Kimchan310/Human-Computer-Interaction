@@ -42,7 +42,7 @@ export async function copyBody(content: ExportContent): Promise<'html' | 'plain'
 type Reply = { ok: boolean; status?: string; code?: string };
 type Runtime = { sendMessage: (id: string, message: unknown, callback: (result?: Reply) => void) => void; lastError?: { message?: string } };
 export function extensionMessage(message: unknown): Promise<Reply> {
-  const id = import.meta.env.VITE_NAVER_EXTENSION_ID;
+  const id = import.meta.env.VITE_NAVER_EXTENSION_ID?.trim() || 'plphedodefbgnpdlmddoaldkihbpmpen';
   const runtime = (window as Window & { chrome?: { runtime?: Runtime } }).chrome?.runtime;
   if (!id || !/^[a-p]{32}$/.test(id)) return Promise.reject(new Error('CONFIG'));
   if (!runtime?.sendMessage) return Promise.reject(new Error('UNAVAILABLE'));

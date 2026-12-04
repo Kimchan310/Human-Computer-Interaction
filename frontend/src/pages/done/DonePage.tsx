@@ -1,12 +1,11 @@
 /**
  * 3-1 작성 완료 (/posts/:id, DESIGN.md 5-6): 글쓰기 화면과 같은 좌우 구조.
- * 완성 글의 한 문장 분석을 저장/내보내기와 독립적으로 표시한다.
+ * 완성 글의 최종 평가을 저장/내보내기와 독립적으로 표시한다.
  */
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { continueSession, getSession, writeDraft } from '../../api/sessions';
 import { isImageBlock, type SessionState } from '../../api/types';
-import { Feature } from '../../components/Feature';
 import { LoadingPanel } from '../../components/Panel';
 import { isOn } from '../../features';
 import { usePhotoUrl } from '../../lib/photoUrl';
@@ -14,9 +13,7 @@ import { TitleEditor } from '../../features/titles/TitleEditor';
 import { FinalAnalysis } from '../../components/FinalAnalysis';
 import { useAuth } from '../../lib/auth';
 import { blogIdOf } from '../../lib/blog';
-import { copyForNaver } from '../../lib/copy';
 import { ExportPanel } from '../../components/export/ExportPanel';
-import { imageUrl, type PhotoPlacement } from '../../lib/naverExport';
 import { markDraft } from '../../lib/postMeta';
 import ui from '../../components/ui.module.css';
 import styles from './Done.module.css';
@@ -32,12 +29,11 @@ export function DonePage() {
   const [state, setState] = useState<SessionState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
-  // [작성 완료]로 왔으면 글 분석(한 문장 요약)이 끝날 때까지 "마무리하는 중" 패널을 띄워 둔다
+  // [작성 완료]로 왔으면 최종 평가가 끝날 때까지 "마무리하는 중" 패널을 띄워 둔다
   const [analysisDone, setAnalysisDone] = useState(false);
   const settleAnalysis = useCallback(() => setAnalysisDone(true), []);
-  const [photos, setPhotos] = useState<PhotoPlacement[]>([]);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => { setPhotos([]); }, [id]);
+
+  useEffect(() => { setAnalysisDone(false); }, [id]);
 
   useEffect(() => {
     let alive = true;
@@ -79,12 +75,6 @@ export function DonePage() {
   };
 
 
-  const copy = async () => {
-    if (!state || !(await copyForNaver(state.article))) return;
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
-  };
-
   if (error) {
     return (
       <main className={styles.center}>
@@ -113,30 +103,16 @@ export function DonePage() {
             {guest ? t('게스트') : user ? `blog.naver.com/${blogIdOf(user.blog_url)}` : ''} · {t('완성')}
           </div>
           <div className={styles.blocks}>
-            {/* 글 속 사진(올린 사진)은 글 자리 그대로, 내보내기 패널에서 넣은 사진(주소)은 그 문단 뒤에 */}
-            {[{ id: '' }, ...a.blocks].map((block, i) => (
-              <Fragment key={block.id || `b${i}`}>
-                {'text' in block &&
-                  (isImageBlock(block)
-                    ? isOn('photoUpload') && (block.image_ids ?? []).map((pid) => <UploadedPhoto key={pid} id={pid} />)
-                    : block.text.trim() && <p>{block.text}</p>)}
-                {photos
-                  .filter((ph) => ph.after === block.id)
-                  .map((ph, j) => (
-                    <figure key={`x${j}`} className={styles.figure}>
-                      <img src={imageUrl(ph.url)} alt={ph.caption} referrerPolicy="no-referrer" />
-                      {ph.caption && <figcaption>{ph.caption}</figcaption>}
-                    </figure>
-                  ))}
-              </Fragment>
-            ))}
+            {a.blocks.map(block => isImageBlock(block)
+              ? isOn('photoUpload') && (block.image_ids ?? []).map(pid => <UploadedPhoto key={`${block.id}-${pid}`} id={pid} />)
+              : block.text.trim() && <p key={block.id}>{block.text}</p>)}
             {a.blocks.length === 0 && <p className={ui.muted}>{t('아직 글이 없어요. [더 쓰러 가기]로 이야기를 들려주세요.')}</p>}
           </div>
         </div>
       </section>
 
       <aside className={styles.side}>
-        <h2 className={styles.panelTitle}>{t('글이 완성됐어요')}</h2>
+        <h2 className={styles.panelTitle}>{t('글에 대한 최종 평가')}</h2>
         {working ? (
           <LoadingPanel
             title={working}
@@ -154,25 +130,24 @@ export function DonePage() {
           </div>
         )}
 
-        {!working && !state.needs_final && <TitleEditor id={id} article={a} onSaved={setState} />}
+        {!working && !state.needs_final && <details className={styles.titleOptions}>
+          <summary>{t('제목 추천 및 편집')}</summary>
+          <TitleEditor id={id} article={a} onSaved={setState} />
+        </details>}
+
+        <ExportPanel key={id} article={a} disabled={!!working || !!state.needs_final} />
 
         <div className={styles.actions}>
-          <Feature name="copyForNaver">
-            <button type="button" className={`${ui.btnDark} ${ui.btnBig} ${styles.wide}`} onClick={copy} disabled={!!working || a.blocks.length === 0}>
-              {copied ? t('복사했어요') : t('네이버 블로그용으로 복사')}
-            </button>
-          </Feature>
           <div className={styles.twoBtns}>
-            <button type="button" className={`${ui.btnSoft} ${ui.btnBig}`} onClick={writeMore} disabled={!!working}>
+            <button type="button" className={`${ui.btnSoft}`} onClick={writeMore} disabled={!!working}>
               {t('더 쓰러 가기')}
             </button>
-            <Link to="/" className={`${ui.btnSoft} ${ui.btnBig}`}>
+            <Link to="/" className={`${ui.btnSoft}`}>
               {t('홈으로')}
             </Link>
           </div>
         </div>
 
-        <ExportPanel key={id} article={a} photos={photos} onPhotos={setPhotos} disabled={!!working} />
       </aside>
     </main>
   );
