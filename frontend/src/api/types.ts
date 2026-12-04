@@ -119,6 +119,16 @@ export type SessionState = {
   suggest_topic: string | null; // 빠진 '들어가야 할 내용' 중 가장 중요한 것 하나 (커버리지가 꽉 차면 null)
   /** 글 완성 뒤 글에 못 들어간 사진으로 묻는 경험 질문 (예전 응답에는 없음) */
   photo_questions?: PhotoQuestion[];
+  /** 대표 사진 추천 (POST cover 전에는 null, 예전 응답에는 없음) */
+  cover?: CoverPick | null;
+};
+
+/** 대표 사진 (server/cover_photo.py). chosen_by="user"면 사용자가 직접 고른 사진 (reason이 빌 수 있음) */
+export type CoverPick = {
+  photo_id: string;
+  reason: string;
+  alternatives: string[];
+  chosen_by: 'bloex' | 'user';
 };
 
 export type PhotoQuestion = {

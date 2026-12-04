@@ -36,6 +36,7 @@ export const FEATURES = {
 
   // 완성
   doneSummary: false,       // 완성 화면 오른쪽 요약 (대표 사진, 나만의 이야기 목록)
+  coverSuggest: true,       //   └ 대표 사진 추천 (POST/PUT cover)
   doneMissingTopics: true,  //   └ "비슷한 글에 많던 OO은 없어요" (metrics.missing)
   copyForNaver: true,       // 네이버 블로그용으로 복사
 

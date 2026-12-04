@@ -39,3 +39,11 @@ export const answerPhotoQuestion = (sessionId: string, photoId: string, body: { 
     body,
     llm: !body.skip,
   });
+
+/** 대표 사진 추천: 글에 들어간 사진 중 한 장 + 이유. 글·사진이 그대로면 저장된 추천을 돌려준다. */
+export const recommendCover = (sessionId: string) =>
+  request<{ state: SessionState }>(`/api/sessions/${sessionId}/cover`, { method: 'POST', llm: true });
+
+/** 대표 사진 직접 고르기 (글에 들어간 사진만) */
+export const chooseCover = (sessionId: string, photoId: string) =>
+  request<{ state: SessionState }>(`/api/sessions/${sessionId}/cover`, { method: 'PUT', body: { photo_id: photoId } });

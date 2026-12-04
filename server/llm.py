@@ -93,6 +93,7 @@ ROUTES = {
     "photo_caption": "fast",     # 사진 설명 (사진 몇 장씩, 이미지 입력)
     "photo_place": "writer",     # 문단 사이 자리 고르기 (텍스트만)
     "photo_verify": "fast",      # 넣은 자리를 사진으로 다시 확인 (이미지 입력)
+    "cover_photo": "fast",       # 대표 사진 추천 (사진 설명만, 텍스트)
 }
 
 

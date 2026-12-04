@@ -15,6 +15,7 @@ import { useAuth } from '../../lib/auth';
 import { blogIdOf } from '../../lib/blog';
 import { copyForNaver } from '../../lib/copy';
 import { ExportPanel } from '../../components/export/ExportPanel';
+import { CoverPicker } from './CoverPicker';
 import { imageUrl, type PhotoPlacement } from '../../lib/naverExport';
 import { markDraft } from '../../lib/postMeta';
 import ui from '../../components/ui.module.css';
@@ -151,6 +152,10 @@ export function DonePage() {
           <div className={styles.analysis}>
             <FinalAnalysis id={id} article={a} onSettled={settleAnalysis} />
           </div>
+        )}
+
+        {isOn('photoUpload') && isOn('coverSuggest') && (
+          <CoverPicker sessionId={id} state={state} onState={setState} disabled={!!working || state.needs_final} />
         )}
 
         <div className={styles.actions}>

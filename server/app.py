@@ -31,6 +31,8 @@
     POST /api/sessions/{id}/photos/place  {all?}              사진 자동 배치 (글은 그대로, 문단 사이에만, Claude면 사진을 보고 한 번 더 확인)
     POST /api/sessions/{id}/photo-questions                   글 완성 뒤 남은 사진으로 경험 질문 (최대 3장)
     POST /api/sessions/{id}/photo-questions/{photo_id}  {answer | skip}  답 → 문단 + 사진 넣기
+    POST /api/sessions/{id}/cover                             대표 사진 추천 (글에 들어간 사진 중 한 장 + 이유)
+    PUT  /api/sessions/{id}/cover        {photo_id}           대표 사진 직접 고르기
          사진을 올리면 백그라운드로 정리: 비슷한 사진 묶기(후보 컷), 흐림·어두움, 사진 설명(ANTHROPIC_API_KEY면 Claude, 없으면 VibeHub 게이트웨이)
 """
 
@@ -52,6 +54,7 @@ from pydantic import BaseModel
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from . import claude, photo_caption, photo_placement, photo_service  # noqa: E402
+from . import cover_photo  # noqa: E402
 from . import photo_questions as photo_question_lib  # noqa: E402
 from . import photos as photo_files  # noqa: E402
 from . import storage  # noqa: E402
@@ -59,7 +62,7 @@ from .draft_writer import (apply_edit_output, apply_user_edit, edit_by_request, 
                            style_section, write_draft)
 from .metrics import compute_metrics, length_target  # noqa: E402
 from .question_loop import QuestionLoop, wants_to_stop  # noqa: E402
-from .state import Article, Block, SessionState  # noqa: E402
+from .state import Article, Block, CoverPick, SessionState  # noqa: E402
 from .style_profile import fetch_latest_posts  # noqa: E402
 
 DEMO_MODE = os.getenv("DEMO_MODE") == "1"
@@ -577,6 +580,42 @@ def answer_photo_question(session_id: str, photo_id: str, req: PhotoAnswerReques
                 x.status, x.answer = "answered", answer[:1000]
         _save(user, latest)
     return {"state": latest.public_view(), "added": added}
+
+
+@app.post("/api/sessions/{session_id}/cover")
+def recommend_cover(session_id: str, user: dict = Depends(current_user)):
+    """대표 사진 추천. 글·사진이 그대로면 저장된 추천을, 사용자가 고른 사진이 글에 있으면 그 사진을 그대로 돌려준다."""
+    snapshot = _load(user, session_id)
+    if cover_photo.still_valid(snapshot.cover, snapshot.article):
+        return {"state": snapshot.public_view()}
+    photos = photo_service.photos_view(user["id"], session_id, captioning=True)["photos"]
+    pick = cover_photo.recommend(photos, snapshot.article, complete_json)
+    with session_lock(session_id):
+        latest = _load(user, session_id)
+        if not cover_photo.still_valid(latest.cover, latest.article):   # 그사이 사용자가 고르지 않았으면
+            latest.cover = pick
+            _save(user, latest)
+    return {"state": latest.public_view()}
+
+
+class CoverRequest(BaseModel):
+    photo_id: str
+
+
+@app.put("/api/sessions/{session_id}/cover")
+def choose_cover(session_id: str, req: CoverRequest, user: dict = Depends(current_user)):
+    """사용자가 대표 사진을 직접 고른다 (글에 들어간 사진만). 다시 추천으로 바꾸지 않는다."""
+    with session_lock(session_id):
+        latest = _load(user, session_id)
+        if req.photo_id not in latest.article.placed_image_ids():
+            raise HTTPException(400, "글에 들어간 사진만 대표 사진으로 고를 수 있어요.")
+        prev = latest.cover
+        alts = [i for i in ([prev.photo_id, *prev.alternatives] if prev else []) if i != req.photo_id]
+        latest.cover = CoverPick(photo_id=req.photo_id, reason=prev.reason if prev and prev.photo_id == req.photo_id else "",
+                                 alternatives=alts[:cover_photo.MAX_ALTERNATIVES], chosen_by="user",
+                                 text_hash=latest.article.text_hash(), placed=latest.article.placed_image_ids())
+        _save(user, latest)
+    return {"state": latest.public_view()}
 
 
 class PhotoStatusRequest(BaseModel):
