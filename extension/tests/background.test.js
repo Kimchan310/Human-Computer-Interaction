@@ -2,13 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 const listeners = {};
 const event = name => ({ addListener(fn) { listeners[name] = fn; } });
-const stored = {}; let tabId=100; const created=[];
+const stored = {}; let tabId=100; const created=[], injections=[];
 globalThis.chrome = {
  storage:{session:{async get(key){return key ? {[key]:stored[key]} : {...stored};},async set(obj){Object.assign(stored,structuredClone(obj));},async remove(key){delete stored[key];}}},
  runtime:{onMessageExternal:event('external'),onMessage:event('internal')},
  tabs:{onUpdated:event('updated'),onRemoved:event('removed'),async create(args){created.push(args);return {id:++tabId,status:'loading'};}},
  alarms:{onAlarm:event('alarm'),async create(){}},
- scripting:{async executeScript(){return [];}}
+ scripting:{async executeScript(options){injections.push(options);return [{result:{ok:true}}];}}
 };
 await import('../background.js');
 const sender = owner => ({url:'http://localhost:5173/posts/1',tab:{id:owner},frameId:0});
@@ -50,4 +50,15 @@ test('login wait, failed insertion and timeout are reported',async()=>{
  listeners.alarm({name:'expire:'+id2});
  assert.equal((await external({type:'STATUS',id:id2},sender(4))).code,'TIMEOUT');
  assert.equal(stored['export:'+id2].content,undefined);
+});
+test('image upload is restricted to the claimed frame and submitted only once',async()=>{
+ const id='eeeeeeee-5555-5555';
+ await external({type:'EXPORT',id,content:{title:'사진',blocks:[{type:'image',url:'data:image/png;base64,cGhvdG8=',caption:''}]}},sender(9));
+ const tab=stored['export:'+id].tabId;
+ await internal({type:'CLAIM'},tab,2);
+ assert.equal((await internal({type:'UPLOAD_IMAGE',id,index:0},tab,3)).ok,false);
+ assert.equal((await internal({type:'UPLOAD_IMAGE',id,index:0},tab,2)).ok,true);
+ assert.equal(injections.at(-1).world,'MAIN');
+ assert.deepEqual(injections.at(-1).target,{tabId:tab,frameIds:[2]});
+ assert.equal((await internal({type:'UPLOAD_IMAGE',id,index:0},tab,2)).ok,false);
 });

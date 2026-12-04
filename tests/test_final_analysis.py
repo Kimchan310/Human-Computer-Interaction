@@ -61,7 +61,7 @@ def test_common_facts_weight_and_numeric_mask():
 
 
 def response(primary='VIVID', quote=TEXT):
-    return {'primary_type': primary,
+    return {'classification': {'where': '카페', 'what': ['음료']}, 'primary_type': primary,
             'type_scores': {t: 3 if t == primary else 0 for t in experience.TYPES},
             'evidence': {t: [quote] if t == primary else [] for t in experience.TYPES}}
 

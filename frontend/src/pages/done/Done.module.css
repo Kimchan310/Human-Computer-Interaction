@@ -8,7 +8,7 @@
 .title { margin: 0 0 10px; font-size: 32px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.35; word-break: keep-all; }
 .byline { padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
 .blocks { display: flex; flex-direction: column; gap: 18px; }
-.blocks p { margin: 0; font-size: 17px; line-height: 1.85; white-space: pre-line; word-break: keep-all; }
+.blocks p { margin: 0; font-size: 17px; line-height: 1.85; white-space: pre-wrap; word-break: keep-all; }
 .figure { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .figure img { max-width: 100%; border-radius: 14px; }
 .figure figcaption { font-size: 13px; color: var(--muted); }
@@ -22,8 +22,8 @@
 .panelLabel { margin: 0; font-size: 14px; font-weight: 700; }
 .working { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 .section { display: flex; flex-direction: column; gap: 10px; }
-/* 완성 글 한 문장 분석 (components/FinalAnalysis.tsx) */
-.analysis p { margin: 0; padding: 14px 18px; border-radius: 14px; background: var(--green-faint); font-size: 15px; line-height: 1.7; color: var(--ink); }
+/* 상세 평가의 카드 스타일은 FinalAnalysis에서 관리한다. */
+.analysis { font-size: 14px; color: var(--ink); }
 .actions { display: flex; flex-direction: column; gap: 8px; }
 .wide { width: 100%; }
 .twoBtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -69,6 +69,23 @@
 }
 .photoLoading { width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; background: var(--fill); }
 
+/* 평가 아래 보조 작업은 작은 버튼 두 개로 묶는다. */
+.exportActions { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
+.exportActions button { min-height: 38px; height: auto; padding: 9px 12px; font-size: 13px; border-radius: 10px; }
+.extensionTools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.downloadButton { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 7px 12px; border: 1px solid var(--line-input); border-radius: 8px; background: var(--bg); color: var(--ink-2); font-size: 12px; font-weight: 600; text-decoration: none; }
+.downloadButton:hover { background: var(--fill); }
+.guideButton { padding: 6px 0; border: 0; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.guideDialog { width: min(1400px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--ink); box-shadow: 0 24px 80px rgb(0 0 0 / 25%); overflow-y: auto; }
+.guideDialog::backdrop { background: rgb(0 0 0 / 55%); }
+.guideHeader { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.guideHeader h2 { margin: 0; font-size: 17px; }
+.guideHeader button { flex-shrink: 0; }
+.guideContent { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.guideImage { display: block; width: 100%; height: auto; border-radius: 10px; }
+.titleOptions summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.titleOptions[open] summary { margin-bottom: 12px; }
+.actions .twoBtns > * { min-height: 36px; font-size: 12px; }
 /* 대표 사진 추천 (CoverPicker.tsx) */
 .cover { display: flex; flex-direction: column; gap: 10px; }
 .coverMain { position: relative; }

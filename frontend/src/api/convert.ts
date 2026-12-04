@@ -77,7 +77,10 @@ export function buildTimeline(state: SessionState, extras: Extra[], pending: Pen
       });
       lead = undefined;
     } else if (NOTE_PREFIXES.some((p) => m.content.startsWith(p))) {
-      items.push({ kind: 'note', key: `m${i}`, text: t(m.content) });
+      const text = m.content.startsWith('글이 완성됐어요')
+        ? '포스팅이 완성됐어요! 작성완료 버튼을 눌러주세요.'
+        : m.content;
+      items.push({ kind: 'note', key: `m${i}`, text: t(text) });
     } else if (i === 0 && starter) {
       const st = STARTER_TEXT[starter];
       items.push({ kind: 'question', key: 'm0', text: t(st.text), sub: st.sub && t(st.sub), starter, last: false });

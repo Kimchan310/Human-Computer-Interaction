@@ -1,0 +1,9 @@
+.feedback { display: flex; flex-direction: column; gap: 14px; line-height: 1.7; }
+.feedback h3 { font-size: 15px; margin: 0 0 10px; }
+.feedback h4 { font-size: 13px; margin: 12px 0 4px; }
+.feedback p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.strengths { padding: 16px; border-radius: 10px; background: var(--green-faint); }
+.improvement { padding: 16px; border: 1px solid var(--line2); border-radius: 10px; background: var(--white); }
+.feedback dl { margin: 8px 0 0; }
+.feedback dt { font-weight: 600; }
+.feedback dd { margin: 0 0 6px; }
