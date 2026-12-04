@@ -221,6 +221,10 @@ def fake_complete_json(step: str, system: str, user: str, schema: dict) -> dict:
         answer = _between(user, "answer").strip()
         return {"text": answer if answer.endswith((".", "!", "?", "요")) else answer + "."}
 
+    if step == "cover_photo":
+        ids = re.findall(r'"photo_id": "([^"]+)"', user)
+        return {"photo_id": ids[0] if ids else "", "reason": "데모: 글 맨 앞의 사진이라서 골랐어요."}
+
     raise ValueError(f"demo: 알 수 없는 step {step}")
 
 

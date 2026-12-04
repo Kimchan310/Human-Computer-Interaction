@@ -77,6 +77,23 @@ class PhotoQuestion(BaseModel):
     answer: str = ""
 
 
+class PhotoLink(BaseModel):
+    """답변 ↔ 사진 연결 (server/photo_links.py). 사진 자동 배치의 자리 힌트로만 쓴다."""
+    photo_id: str
+    answer: str                              # 이 사진을 이야기한 사용자 답 (앞부분)
+    source: Literal["rule", "model"] = "rule"
+
+
+class CoverPick(BaseModel):
+    """대표 사진 추천 (server/cover_photo.py). chosen_by="user"면 사용자가 직접 고른 사진."""
+    photo_id: str
+    reason: str = ""
+    alternatives: List[str] = Field(default_factory=list)
+    chosen_by: Literal["bloex", "user"] = "bloex"
+    text_hash: str = ""                      # 추천할 때의 글 (바뀌면 다시 추천)
+    placed: List[str] = Field(default_factory=list)  # 추천할 때 글에 있던 사진 id (바뀌면 다시 추천)
+
+
 class Metrics(BaseModel):
     coverage: Optional[int] = None           # 들어가야 할 내용 % (기준 항목이 없으면 None)
     distinctiveness: int = 0                 # 차별성 있는 내용 %
@@ -129,6 +146,8 @@ class SessionState(BaseModel):
     photo_seen_blocks: List[str] = Field(default_factory=list)  # 사진 자동 배치 때 이미 본 문단 id
     photo_offered: List[str] = Field(default_factory=list)      # 자동 배치에 한 번이라도 내놓은 사진 id
     photo_questions: List[PhotoQuestion] = Field(default_factory=list)  # 남은 사진 질문 (한 번 만들면 다시 안 만듦)
+    cover: Optional[CoverPick] = None        # 대표 사진 추천 (글 완성 뒤)
+    photo_links: List[PhotoLink] = Field(default_factory=list)  # 답변마다 찾은 관련 사진 (배치 힌트, 내부 전용)
 
     # ---- 글 / 지표
     article: Article = Field(default_factory=Article)
@@ -181,4 +200,5 @@ class SessionState(BaseModel):
             "progress": self.metrics.progress if self.metrics else 0.0,
             "suggest_topic": self.suggest_topic(),
             "photo_questions": [q.model_dump() for q in self.photo_questions],
+            "cover": self.cover.model_dump(include={"photo_id", "reason", "alternatives", "chosen_by"}) if self.cover else None,
         }
