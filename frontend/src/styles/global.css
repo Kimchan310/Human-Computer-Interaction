@@ -13,6 +13,8 @@
   --hover: #f7f8f6;         /* 목록 행 마우스 올림 */
   --disabled: #e7e7e1;      /* 꺼진 버튼 바탕 */
   --disabled-ink: #71717a;  /* 꺼진 버튼 글자 */
+  --seg-ink: #52525b;       /* 세그먼트 탭: 고르지 않은 항목 */
+  --seg-faint: #a1a1aa;     /* 세그먼트 탭: 데이터가 적은 항목 */
   --green: #2f7a44;         /* "나" 데이터, 반영 완료 점, 강조 링크 */
   --green-ink: #34502f;     /* 연두 바탕 위 글자 */
   --green-soft: #e3ebd3;    /* 형광펜, 내 말풍선, 새 항목 깜빡임 */
@@ -26,6 +28,7 @@
   --panel: #eff1e7;         /* 내 글 큰 판 (연한 세이지 회색) */          /* 메모지 테이프 (연한 세이지) */
   --sage-2: #9db89a;        /* 인용 선, 저장 점 */
   --danger: #b3261e;
+  --danger-soft: #e3a29b;   /* 틀린 입력칸 테두리 (옅은 빨강) */
 
   /* 차트 색 (큰 비율 순서). "그 외"는 항상 --chart-other */
   --chart-1: #9dbfaa;
@@ -37,6 +40,10 @@
 
   --shadow-input: 0 10px 30px rgba(24, 24, 27, 0.06);
   --shadow-tab: 0 1px 2px rgba(24, 24, 27, 0.12);
+  --shadow-seg: 0 1px 3px rgba(24, 24, 27, 0.1);
+  --navy: #24395c;          /* 생명주기: 진행 중 막대 */
+  --navy-soft: #a7b5cc;     /* 생명주기: 끝난 막대 */
+  --navy-deep: #111c30;     /* 생명주기: 정점 세로선 */
   --ring: 0 0 0 4px rgba(124, 203, 134, 0.22);
 
   --font: 'Noto Sans KR', system-ui, sans-serif;

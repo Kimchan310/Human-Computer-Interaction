@@ -172,7 +172,7 @@ export function HomePage() {
         <a
           href="#insight"
           className={styles.down}
-          aria-label={t('분석 대시보드로 내려가기')}
+          aria-label={t('분석으로 내려가기')}
           onClick={(e) => {
             e.preventDefault();
             navigate('/#insight');

@@ -5,6 +5,7 @@ import secrets
 import time
 import uuid
 from .. import storage
+from . import pin as pins
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS blog_style_cache (
@@ -17,6 +18,10 @@ CREATE TABLE IF NOT EXISTS blog_style_jobs (
 CREATE TABLE IF NOT EXISTS entry_sessions (
  user_id INTEGER PRIMARY KEY REFERENCES users(id), request_id TEXT UNIQUE NOT NULL,
  blog_id TEXT, source TEXT, status TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS entry_credentials (
+ blog_id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), pin_hash TEXT NOT NULL,
+ failed INTEGER NOT NULL DEFAULT 0, locked_until REAL, created_at TEXT NOT NULL
 );
 """
 LEASE_SECONDS = 900
@@ -46,7 +51,19 @@ def init_db():
                       (bid, json.dumps(profile, ensure_ascii=False), row['created_at'], row['created_at']))
 
 
+def _new_workspace(c, request_id, blog_id):
+    cur = c.execute('INSERT INTO users (email,password_hash,salt,blog_name,blog_url,created_at) VALUES (?,?,?,?,?,?)',
+                    (f'{uuid.uuid4().hex}@session.invalid', '!', '', blog_id or '기본 문체',
+                     f'https://blog.naver.com/{blog_id}' if blog_id else '', storage.now()))
+    uid = cur.lastrowid
+    c.execute('INSERT INTO entry_sessions VALUES (?,?,?,?,?)',
+              (uid, request_id, blog_id, None, 'building' if blog_id else 'default'))
+    return uid
+
+
 def create_session(request_id, blog_id):
+    """비밀번호 없는 작업 공간 (ID 없이 진행하기). 블로그 ID를 넣어도 이전 기록은 열지 않는다:
+    이전 기록은 비밀번호 로그인(login)으로만 열린다."""
     with storage.connect() as c:
         c.execute('BEGIN IMMEDIATE')
         previous = c.execute('SELECT * FROM entry_sessions WHERE request_id=?', (request_id,)).fetchone()
@@ -55,20 +72,58 @@ def create_session(request_id, blog_id):
                 raise ValueError('다른 요청에 사용한 요청 번호입니다.')
             # request_id는 브라우저가 만든 고엔트로피 요청 비밀값. 재전송은 같은 세션.
             return storage.get_user(previous['user_id'], c)
-        if blog_id:
-            # 같은 블로그 ID로 다시 들어오면 (다른 브라우저·주소여도) 가장 최근 계정을 이어 쓴다.
-            # 블로그 ID는 공개 값이라 ID를 아는 사람은 이 계정의 글·사진을 볼 수 있다 (로컬·내부 테스트용 결정).
-            same = c.execute('SELECT user_id FROM entry_sessions WHERE blog_id=? ORDER BY user_id DESC LIMIT 1',
-                             (blog_id,)).fetchone()
-            if same:
-                return storage.get_user(same['user_id'], c)
-        cur = c.execute('INSERT INTO users (email,password_hash,salt,blog_name,blog_url,created_at) VALUES (?,?,?,?,?,?)',
-                        (f'{uuid.uuid4().hex}@session.invalid', '!', '', blog_id or '기본 문체',
-                         f'https://blog.naver.com/{blog_id}' if blog_id else '', storage.now()))
-        uid = cur.lastrowid
-        c.execute('INSERT INTO entry_sessions VALUES (?,?,?,?,?)',
-                  (uid, request_id, blog_id, None, 'building' if blog_id else 'default'))
+        return storage.get_user(_new_workspace(c, request_id, blog_id), c)
+
+
+# ---------------------------------------------------------------- 블로그 ID + 비밀번호 4자리
+
+def is_registered(blog_id):
+    with storage.connect() as c:
+        return c.execute('SELECT 1 FROM entry_credentials WHERE blog_id=?', (blog_id,)).fetchone() is not None
+
+
+def register(request_id, blog_id, pin_hash):
+    """처음 쓰는 ID에 비밀번호를 정하고 새 작업 공간을 만든다. 이미 등록된 ID면 None."""
+    with storage.connect() as c:
+        c.execute('BEGIN IMMEDIATE')
+        if c.execute('SELECT 1 FROM entry_credentials WHERE blog_id=?', (blog_id,)).fetchone():
+            return None
+        if c.execute('SELECT 1 FROM entry_sessions WHERE request_id=?', (request_id,)).fetchone():
+            raise ValueError('다른 요청에 사용한 요청 번호입니다.')
+        uid = _new_workspace(c, request_id, blog_id)
+        c.execute('INSERT INTO entry_credentials (blog_id,user_id,pin_hash,failed,locked_until,created_at) VALUES (?,?,?,?,?,?)',
+                  (blog_id, uid, pin_hash, 0, None, storage.now()))
         return storage.get_user(uid, c)
+
+
+def login(blog_id, pin):
+    """('ok', user) | ('unknown', None) | ('locked', 잠금 해제 시각) | ('wrong', 남은 횟수).
+    잠긴 동안에는 맞는 번호여도 열지 않는다. 맞으면 틀린 횟수를 지운다."""
+    with storage.connect() as c:
+        row = c.execute('SELECT * FROM entry_credentials WHERE blog_id=?', (blog_id,)).fetchone()
+    if row is None:
+        return 'unknown', None
+    now = time.time()
+    if row['locked_until'] and row['locked_until'] > now:
+        return 'locked', row['locked_until']
+    ok = pins.check_pin(pin, row['pin_hash'])  # bcrypt는 느려서 트랜잭션 밖에서 확인한다
+    with storage.connect() as c:
+        c.execute('BEGIN IMMEDIATE')
+        cur = c.execute('SELECT failed, locked_until FROM entry_credentials WHERE blog_id=?', (blog_id,)).fetchone()
+        if cur['locked_until'] and cur['locked_until'] > now:
+            return 'locked', cur['locked_until']
+        # 잠금이 풀렸으면 횟수를 처음부터 센다
+        failed = 0 if cur['locked_until'] else cur['failed']
+        if ok:
+            c.execute('UPDATE entry_credentials SET failed=0, locked_until=NULL WHERE blog_id=?', (blog_id,))
+            return 'ok', storage.get_user(row['user_id'], c)
+        failed += 1
+        if failed >= pins.MAX_FAILS:
+            until = now + pins.LOCK_SECONDS
+            c.execute('UPDATE entry_credentials SET failed=?, locked_until=? WHERE blog_id=?', (failed, until, blog_id))
+            return 'locked', until
+        c.execute('UPDATE entry_credentials SET failed=?, locked_until=NULL WHERE blog_id=?', (failed, blog_id))
+        return 'wrong', pins.MAX_FAILS - failed
 
 
 def entry_for(uid):

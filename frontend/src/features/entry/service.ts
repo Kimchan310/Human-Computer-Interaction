@@ -12,6 +12,20 @@ export type EntryResult = { entry: EntryState; profile: Profile };
 export type DefaultProfileCard = { id: string; name: string; description: string; sample_sentences?: string[] };
 export const startEntry = (blogId: string | null, requestId: string) =>
   request<AuthResponse & EntryResult>('/api/entry/start', { method: 'POST', body: { blog_id: blogId, request_id: requestId } });
+/** 블로그 ID + 비밀번호 4자리 (server/entry/api.py: check · register · login) */
+export const checkBlogId = (blogId: string) =>
+  request<{ blog_id: string; registered: boolean }>('/api/entry/check', { method: 'POST', body: { blog_id: blogId } });
+export const registerBlog = (blogId: string, pin: string, requestId: string) =>
+  request<AuthResponse & EntryResult>('/api/entry/register', { method: 'POST', body: { blog_id: blogId, pin, request_id: requestId } });
+export const loginBlog = (blogId: string, pin: string) =>
+  request<AuthResponse & EntryResult>('/api/entry/login', { method: 'POST', body: { blog_id: blogId, pin } });
+/** 쉬운 번호 (서버와 같은 규칙): 같은 숫자 4개, 0123~6789, 9876~3210 */
+export function isEasyPin(pin: string): boolean {
+  if (!/^\d{4}$/.test(pin)) return false;
+  if (new Set(pin).size === 1) return true;
+  const steps = new Set([1, 2, 3].map((i) => Number(pin[i]) - Number(pin[i - 1])));
+  return steps.size === 1 && (steps.has(1) || steps.has(-1));
+}
 export const getEntry = () => request<EntryResult>('/api/entry');
 export const retryEntry = () => request<EntryResult>('/api/entry/retry', { method: 'POST' });
 export const getDefaultProfiles = () => request<{ profiles: DefaultProfileCard[] }>('/api/entry/defaults');

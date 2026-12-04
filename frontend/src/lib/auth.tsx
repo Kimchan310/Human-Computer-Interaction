@@ -1,4 +1,4 @@
-/** 작업 공간의 비밀 토큰은 현재 탭에만 보관한다. 블로그 ID는 인증 정보가 아니다. */
+/** 작업 공간의 비밀 토큰은 현재 탭에만 보관한다. 이전 기록은 블로그 ID + 비밀번호 4자리로 다시 연다 (features/entry). */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { t } from '../i18n';
 import * as authApi from '../api/auth';
