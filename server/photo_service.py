@@ -61,7 +61,7 @@ def analyze_session(user_id: int, session_id: str, caption_call: Optional[Callab
 def _analyze(user_id: int, session_id: str, caption_call: Optional[Callable]):
     photos = storage.list_photos(user_id, session_id)
     for p in photos:
-        if p["phash"] is None:
+        if p["phash"] is None or ":" not in p["phash"]:      # 구도 지문이 없는 예전 사진도 다시 잰다
             m = photo_analysis.measure(storage.photo_path(user_id, session_id, p["id"], "thumb"))
             p.update(storage.update_photo(user_id, p["id"], **m))
 
