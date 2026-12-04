@@ -77,6 +77,13 @@ class PhotoQuestion(BaseModel):
     answer: str = ""
 
 
+class PhotoLink(BaseModel):
+    """답변 ↔ 사진 연결 (server/photo_links.py). 사진 자동 배치의 자리 힌트로만 쓴다."""
+    photo_id: str
+    answer: str                              # 이 사진을 이야기한 사용자 답 (앞부분)
+    source: Literal["rule", "model"] = "rule"
+
+
 class CoverPick(BaseModel):
     """대표 사진 추천 (server/cover_photo.py). chosen_by="user"면 사용자가 직접 고른 사진."""
     photo_id: str
@@ -139,6 +146,7 @@ class SessionState(BaseModel):
     photo_offered: List[str] = Field(default_factory=list)      # 자동 배치에 한 번이라도 내놓은 사진 id
     photo_questions: List[PhotoQuestion] = Field(default_factory=list)  # 남은 사진 질문 (한 번 만들면 다시 안 만듦)
     cover: Optional[CoverPick] = None        # 대표 사진 추천 (글 완성 뒤)
+    photo_links: List[PhotoLink] = Field(default_factory=list)  # 답변마다 찾은 관련 사진 (배치 힌트, 내부 전용)
 
     # ---- 글 / 지표
     article: Article = Field(default_factory=Article)

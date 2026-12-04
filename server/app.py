@@ -42,6 +42,7 @@ import os
 import re
 import secrets
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import List, Literal, Optional
 
@@ -54,7 +55,7 @@ from pydantic import BaseModel
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 from . import claude, photo_caption, photo_placement, photo_service  # noqa: E402
-from . import cover_photo  # noqa: E402
+from . import cover_photo, photo_links  # noqa: E402
 from . import photo_questions as photo_question_lib  # noqa: E402
 from . import photos as photo_files  # noqa: E402
 from . import storage  # noqa: E402
@@ -332,7 +333,43 @@ def send_message(session_id: str, req: MessageRequest, user: dict = Depends(curr
             return _edit_request(user, working, message, instruction)
     reply = _llm_errors(lambda: loop.handle_user_message(working, req.message, stop=req.stop,
                                                                skip=req.skip, include=req.include))
-    return {"reply": reply, "state": _commit_loop(user, working).public_view()}
+    saved = _commit_loop(user, working)
+    if message and req.include and not (req.stop or req.skip):
+        _queue_photo_links(user, saved)
+    return {"reply": reply, "state": saved.public_view()}
+
+
+# 답변 ↔ 사진 연결 (server/photo_links.py): 응답을 막지 않게 백그라운드로. 한 줄로 처리해 답 순서를 지킨다.
+_link_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="photo-links")
+
+
+def _queue_photo_links(user: dict, s: SessionState):
+    idx = next((i for i in range(len(s.conversation) - 1, -1, -1) if s.conversation[i].role == "user"), None)
+    if idx is None or not s.conversation[idx].include or s.conversation[idx].kind != "normal":
+        return                                        # 소극적인 답·넘어가기 → 글에 안 쓰는 답이라 연결하지 않음
+    answer = s.conversation[idx].content
+    question = photo_links.last_question(s.conversation, idx)
+    _link_pool.submit(_link_photos, user, s.session_id, answer, question)
+
+
+def _link_photos(user: dict, session_id: str, answer: str, question: str):
+    try:
+        photos = storage.list_photos(user["id"], session_id)
+        if not photos:
+            return
+        snapshot = _load(user, session_id)
+        linked = {link.photo_id for link in snapshot.photo_links}
+        call = None if DEMO_MODE else complete_json   # 데모: 코드 규칙만
+        found = photo_links.find_links(answer, question, photos, snapshot.article, linked, call)
+        if not found:
+            return
+        with session_lock(session_id):
+            latest = _load(user, session_id)
+            have = {link.photo_id for link in latest.photo_links}
+            latest.photo_links += [link for link in found if link.photo_id not in have]
+            _save(user, latest)
+    except Exception as e:  # noqa: BLE001 — 힌트일 뿐이라 실패해도 대화에 영향이 없게
+        print(f"[photo_links] 연결 실패: {e}")
 
 
 def _edit_request(user: dict, working: SessionState, message: str, instruction: str) -> dict:
@@ -495,7 +532,8 @@ def place_photos(session_id: str, req: PlaceRequest = PlaceRequest(), user: dict
     """사진 자동 배치. 글은 바꾸지 않고 문단 사이에만 넣는다. 이미 있는 사진 블록은 옮기지 않는다.
     사진 모델(Claude 또는 VibeHub 게이트웨이)이 있으면 모델로, 없거나 실패하면 코드 규칙(메뉴명·종류 낱말)으로 고른다."""
     snapshot = _load(user, session_id)
-    photos = storage.list_photos(user["id"], session_id)
+    said = photo_links.said_map(snapshot.photo_links)          # 답변 때 연결해 둔 사진 → 자리 힌트
+    photos = [{**p, "said": said[p["id"]]} if p["id"] in said else p for p in storage.list_photos(user["id"], session_id)]
     rhythm = photo_placement.rhythm_from_profile(storage.latest_profile(user["id"], ready_only=True))
     call = None if DEMO_MODE else (photo_placement.call_claude if claude.enabled() else None)
     verify_call = photo_placement.call_verify if call and os.getenv("PHOTO_VERIFY", "1") == "1" else None
