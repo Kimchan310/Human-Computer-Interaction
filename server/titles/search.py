@@ -48,12 +48,17 @@ def index():
         folder = storage.DB_PATH.parent / 'title_embeddings'
         folder.mkdir(parents=True, exist_ok=True)
         file = folder / (stamp + '.npy')
+        # 배포 이미지는 빌드 때 미리 계산한 벡터를 TITLE_EMBED_PREBUILT_DIR에 넣어 둔다 (서버에서 다시 계산하지 않게)
+        prebuilt = Path(os.getenv('TITLE_EMBED_PREBUILT_DIR', '')) / (stamp + '.npy')
+        if os.getenv('TITLE_EMBED_PREBUILT_DIR') and prebuilt.is_file() and not file.is_file():
+            file = prebuilt
         try:
             vectors = np.load(file, allow_pickle=False)
             if vectors.ndim != 2 or len(vectors) != len(rows) or not np.isfinite(vectors).all():
                 raise ValueError('Invalid cache')
         except (OSError, ValueError):
             vectors = np.asarray(_embedder().model.encode([r['title'] for r in rows], batch_size=32, normalize_embeddings=True))
+            file = folder / (stamp + '.npy')
             temp = folder / (stamp + f'.{os.getpid()}.tmp')
             with temp.open('wb') as f: np.save(f, vectors)
             temp.replace(file)

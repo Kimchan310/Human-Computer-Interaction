@@ -38,8 +38,52 @@ def _normalize(v: np.ndarray) -> np.ndarray:
     return v / n if n else v
 
 
+class OnnxEncoder:
+    """sentence-transformers 없이 같은 모델을 onnxruntime으로 실행 (배포 서버용, rag/export_onnx.py로 생성).
+
+    SentenceTransformer.encode와 같은 방식: 128토큰에서 자르고, attention mask 기준 평균 풀링.
+    """
+
+    MAX_SEQ_LENGTH = 128
+
+    def __init__(self, onnx_dir: str | os.PathLike):
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
+        onnx_dir = os.fspath(onnx_dir)
+        self.tokenizer = Tokenizer.from_file(os.path.join(onnx_dir, "tokenizer.json"))
+        self.tokenizer.enable_truncation(self.MAX_SEQ_LENGTH)
+        self.tokenizer.enable_padding()
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = int(os.getenv("EMBED_THREADS", "2"))
+        opts.enable_cpu_mem_arena = os.getenv("EMBED_MEM_ARENA") == "1"   # 기본 끔: 입력 길이가 매번 달라 arena가 커진다
+        opts.enable_mem_pattern = False
+        self.session = ort.InferenceSession(os.path.join(onnx_dir, "model.onnx"), opts,
+                                            providers=["CPUExecutionProvider"])
+
+    def encode(self, texts, batch_size: int = 32, normalize_embeddings: bool = False, **_) -> np.ndarray:
+        if isinstance(texts, str):
+            texts = [texts]
+        out = []
+        for i in range(0, len(texts), batch_size):
+            enc = self.tokenizer.encode_batch(list(texts[i:i + batch_size]))
+            ids = np.array([e.ids for e in enc], dtype=np.int64)
+            mask = np.array([e.attention_mask for e in enc], dtype=np.int64)
+            hidden = self.session.run(None, {"input_ids": ids, "attention_mask": mask})[0]
+            m = mask[..., None].astype(np.float32)
+            vecs = (hidden * m).sum(axis=1) / np.clip(m.sum(axis=1), 1e-9, None)
+            if normalize_embeddings:
+                vecs = vecs / np.clip(np.linalg.norm(vecs, axis=1, keepdims=True), 1e-12, None)
+            out.append(vecs.astype(np.float32))
+        return np.concatenate(out) if out else np.zeros((0, 768), dtype=np.float32)
+
+
 class Embedder:
     def __init__(self, model_name: str = MODEL_NAME):
+        onnx_dir = os.getenv("EMBED_ONNX_DIR", "").strip()
+        if onnx_dir:                                             # 배포: torch 없이 ONNX(int8)
+            self.model = OnnxEncoder(onnx_dir)
+            return
         from sentence_transformers import SentenceTransformer   # 무거워서 필요할 때만 import
         self.model = SentenceTransformer(model_name)
 

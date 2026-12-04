@@ -13,17 +13,16 @@ RUN npx vite build
 FROM python:3.12-slim
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
-    HF_HOME=/opt/hf \
     APP_DB=/app/data/app.db \
+    EMBED_ONNX_DIR=/app/rag/onnx \
+    TITLE_EMBED_PREBUILT_DIR=/app/prebuilt/title_embeddings \
     PORT=3000
 
-# CPU 전용 torch 먼저 설치 (sentence-transformers가 GPU용 대용량 torch를 끌어오지 않게)
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+# 서버 메모리가 512MB라 torch·sentence-transformers는 넣지 않는다.
+# 임베딩은 rag/onnx (python -m rag.export_onnx 로 만든 int8 ONNX)를 onnxruntime으로 실행한다.
 COPY server/requirements.txt server/requirements.txt
-RUN pip install --no-cache-dir -r server/requirements.txt
-
-# 임베딩 모델을 이미지에 미리 받아 둔다 (기동 시 다운로드 방지)
-RUN python -c "import os; from sentence_transformers import SentenceTransformer; SentenceTransformer(os.getenv('EMBED_MODEL', 'jhgan/ko-sroberta-multitask'))"
+RUN grep -v -i '^sentence-transformers' server/requirements.txt > /tmp/requirements.txt \
+  && pip install --no-cache-dir -r /tmp/requirements.txt onnxruntime tokenizers
 
 COPY server/ server/
 COPY rag/ rag/
@@ -34,6 +33,10 @@ COPY --from=frontend /build/frontend/dist frontend/dist
 
 RUN mkdir -p /app/data /app/uploads /app/logs /app/config \
   && chmod +x ./entrypoint.sh
+
+# 제목 추천용 벡터(약 2천 개)를 빌드 때 미리 계산 → 서버에서 첫 요청 때 몇 분씩 계산하지 않게
+RUN APP_DB=/app/prebuilt/app.db python -c "from server.titles import search; print('title vectors', search.index()[1][1].shape)" \
+  && mv /app/prebuilt/title_embeddings /tmp/te && rm -rf /app/prebuilt && mkdir -p /app/prebuilt && mv /tmp/te /app/prebuilt/title_embeddings
 
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \

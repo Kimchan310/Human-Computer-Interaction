@@ -29,3 +29,6 @@ node_modules/
 # 개인 DB (사용자 계정·글·메모)
 server/data/*
 !server/data/.gitkeep
+
+# 배포용 임베딩 모델 (python -m rag.export_onnx 로 생성, 배포 브랜치에만 포함)
+rag/onnx/*
