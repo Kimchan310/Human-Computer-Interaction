@@ -33,7 +33,7 @@ from .state import AskedQuestion, CachedDoc, Message, SessionState
 MAX_ROUNDS = 3
 EXTRA_ROUNDS = 2              # '더 쓰러 가기' 한 번에 추가로 허용하는 라운드
 DOCS_PER_ROUND = 10
-MAX_FOLLOWUPS = 2
+MAX_FOLLOWUPS = 1
 
 CLOSING_MESSAGE = "질문은 여기까지예요. 지금까지 들려주신 이야기로 글을 정리해 볼게요."
 COMPLETE_MESSAGE = "글이 완성됐어요! 지금까지 들려주신 이야기로 글을 마무리할게요."

@@ -683,7 +683,7 @@ def photo_file(photo_id: str, size: Literal["full", "thumb"], user: dict = Depen
 
 @app.get("/healthz")
 def healthz():
-    return {"ok": True, "demo_mode": DEMO_MODE, "entry": entry}
+    return {"ok": True, "demo_mode": DEMO_MODE}
 
 
 # 완성 글 분석은 저장/글 생성 요청과 분리하여 백그라운드 실행한다.
@@ -788,3 +788,23 @@ from .titles.api import router as title_router
 title_service.init_db()
 app.include_router(title_router(current_user, _load, _save, session_lock, _analysis_key,
                                _analysis_settings, storage.latest_profile, complete_json))
+
+
+# 배포용: 빌드된 프론트엔드(frontend/dist)를 같은 서버에서 제공한다. 폴더가 없으면(로컬 개발) 건너뛴다.
+# 라우트가 없는 GET 요청(404)만 정적 파일 또는 index.html(SPA)로 보낸다. /api 경로와 다른 메서드는 원래 응답 그대로.
+_FRONTEND_DIST = Path(os.getenv("FRONTEND_DIST", Path(__file__).resolve().parents[1] / "frontend" / "dist")).resolve()
+if (_FRONTEND_DIST / "index.html").is_file():
+    from fastapi import Request
+    from fastapi.exception_handlers import http_exception_handler
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    @app.exception_handler(StarletteHTTPException)
+    async def spa_fallback(request: Request, exc: StarletteHTTPException):
+        path = request.url.path
+        if exc.status_code != 404 or request.method != "GET" or path.startswith("/api/") \
+                or getattr(exc, "detail", "Not Found") != "Not Found":
+            return await http_exception_handler(request, exc)
+        target = (_FRONTEND_DIST / path.lstrip("/")).resolve()
+        if target.is_file() and _FRONTEND_DIST in target.parents:
+            return FileResponse(target)
+        return FileResponse(_FRONTEND_DIST / "index.html")
