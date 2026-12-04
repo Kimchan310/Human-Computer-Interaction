@@ -11,6 +11,8 @@
 - 처음 보는 사진: 모든 빈칸.
 - 지난번에 넣지 못한 사진: 그 뒤로 새로 생긴 문단 뒤 빈칸만 (이미 본 자리에 다시 끼워 넣지 않는다).
 
+답변 힌트: 질문 답변 때 연결해 둔 사진(server/photo_links.py)은 photo["said"]에 그 답이 들어온다.
+      모델에는 그대로 보여 주고, 코드 규칙은 그 답과 가장 많이 겹치는 문단을 고른다.
 매칭: 사진 모델이 있으면 모델로 (ANTHROPIC_API_KEY: PHOTO_PLACE_MODEL, 기본 claude-sonnet-5-5 /
       없으면 VibeHub 게이트웨이 writer 등급, 기본 gpt-5.6-luna), 둘 다 없으면 코드 규칙(메뉴명·종류 낱말).
 어느 쪽이든 결과는 validate()가 코드로 다시 거른다.
@@ -21,6 +23,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -90,9 +93,34 @@ def _order(p: dict) -> tuple:
     return (p.get("taken_at") is None, p.get("taken_at") or "", p.get("upload_order", 0))
 
 
+# ---------------------------------------------------------------- 답변 힌트 (photo_links)
+SAID_MIN_OVERLAP = 0.3   # 답의 낱말 중 이만큼이 문단에 나와야 그 문단으로 본다
+
+
+def _words(text: str) -> set[str]:
+    """두 글자 이상 어절의 앞 두 글자 (조사·어미가 달라도 겹치게: '파스타가'·'파스타는' → '파스')."""
+    return {w[:2] for w in re.findall(r"[가-힣A-Za-z0-9]{2,}", text)}
+
+
+def said_slot(said: str, texts: dict[str, str], slots: list[str]) -> tuple[Optional[str], float]:
+    """사용자가 그 사진을 이야기한 답과 가장 많이 겹치는 빈칸 문단, 그리고 겹친 비율."""
+    want = _words(said)
+    if not want:
+        return None, 0.0
+    best, best_score = None, 0.0
+    for sid in slots:
+        if sid == START:
+            continue
+        score = len(want & _words(texts.get(sid, ""))) / len(want)
+        if score > best_score:
+            best, best_score = sid, score
+    return best, best_score
+
+
 # ---------------------------------------------------------------- 코드 규칙 매칭 (Claude가 없을 때)
 def rule_match(photos: list[dict], article: Article, slots: list[str]) -> list[dict]:
-    """메뉴 이름이 나온 문단 → 그 음식 사진, 종류 낱말(간판·좌석·메뉴판…)이 나온 문단 → 그 종류 사진."""
+    """메뉴 이름이 나온 문단 → 그 음식 사진, 답변 때 이 사진을 이야기한 말이 들어간 문단 → 그 사진,
+    종류 낱말(간판·좌석·메뉴판…)이 나온 문단 → 그 종류 사진. (확신: 메뉴 80 > 답변 70 > 종류 55)"""
     texts = {b.id: b.text for b in article.text_blocks()}
     by_slot: dict[str, list[str]] = {}
     conf: dict[str, int] = {}
@@ -109,6 +137,10 @@ def rule_match(photos: list[dict], article: Article, slots: list[str]) -> list[d
                 break
             if hit is None and any(w in t for w in TYPE_WORDS.get(cap.get("type"), [])):
                 hit, score = sid, 55
+        if score < 80 and p.get("said"):           # 답변 때 이 사진을 이야기한 말 → 그 말이 들어간 문단
+            sid, overlap = said_slot(p["said"], texts, slots)
+            if sid and overlap >= SAID_MIN_OVERLAP:
+                hit, score = sid, 70
         if hit:
             by_slot.setdefault(hit, []).append(p["id"])
             conf[hit] = max(conf.get(hit, 0), score)
@@ -150,7 +182,8 @@ SYSTEM = """블로그 글에 사용자가 올린 사진을 넣을 자리를 고�
 4. 사진 순서는 되도록 촬영 순서를 따른다.
 5. 사진 사이 간격은 rhythm의 문장 수에 맞춘다. 문단마다 다 넣지 않아도 된다.
 6. confidence: 0~100. 문단과 사진이 확실히 이어지면 80 이상, 그럴듯하면 60, 애매하면 넣지 않는다.
-7. reason: 왜 이 자리인지 한 문장."""
+7. reason: 왜 이 자리인지 한 문장.
+8. said가 있는 사진: 사용자가 질문에 답하며 이 사진에 보이는 것을 이야기한 말이다. 그 말이 담긴 문단 뒤가 가장 좋은 자리다."""
 
 
 def _paragraphs_text(article: Article, captions: dict[str, dict]) -> str:
@@ -166,7 +199,8 @@ def _paragraphs_text(article: Article, captions: dict[str, dict]) -> str:
 def claude_match(photos: list[dict], article: Article, slots: list[str], rhythm: Rhythm,
                  captions: dict[str, dict], call: Callable) -> list[dict]:
     photo_lines = [json.dumps({"id": p["id"], "order": i + 1, **{k: p["caption"].get(k, "") for k in
-                               ("type", "menu", "shot", "detail")}}, ensure_ascii=False)
+                               ("type", "menu", "shot", "detail")}, **({"said": p["said"]} if p.get("said") else {})},
+                              ensure_ascii=False)
                    for i, p in enumerate(sorted(photos, key=_order))]
     rhythm_text = (f"- 사진 사이 평균 {rhythm.sentences_between:.1f}문장\n- 한 자리 묶음 크기 최대 {rhythm.bundle}장\n"
                    f"- 글을 사진으로 시작하는 편: {'예' if rhythm.starts_with_image else '아니오'}"

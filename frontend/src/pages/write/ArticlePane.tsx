@@ -36,13 +36,20 @@ type Props = {
   onUploadPhotos: (files: File[]) => void;
   onInsertPhoto: (photoId: string, afterId: string | null) => void;
   onMoveBlock: (blockId: string, dir: -1 | 1) => void;
+  /** 끌어 놓기: from번째 블록을 to 자리로 (to = 원래 배열에서 끼워 넣을 위치) */
+  onMoveBlockTo: (from: number, to: number) => void;
+  /** 끌어 놓기: 사진 칸의 사진을 글의 at 자리에 넣기 */
+  onInsertPhotoAt: (photoId: string, at: number) => void;
   onRemovePhoto: (blockId: string, photoId: string) => void;
+  onUnplacePhoto: (blockId: string, photoId: string) => void;
   onExcludePhoto: (photoId: string) => void;
   analyzing: boolean;
   placing: boolean;
   onPlaceAll: () => void;
   onSwapPhoto: (blockId: string, fromId: string, toId: string) => void;
 };
+
+const DRAG_TYPE = 'application/x-bloex-photo';
 
 export function ArticlePane(p: Props) {
   const { article } = p;
@@ -66,7 +73,9 @@ export function ArticlePane(p: Props) {
   // 사진 패널: 글 아래가 아니라 하단 바 위에 떠서, 글 어디를 보고 있어도 열고 닫을 수 있다
   const waiting = p.photos.filter((x) => !placedIds.has(x.id) && (x.status === 'active' || x.status === 'excluded'));
   const unplacedN = p.photos.filter((x) => !placedIds.has(x.id) && x.status === 'active').length;
-  const showPhotoBtn = isOn('photoUpload') && (waiting.length > 0 || p.analyzing || p.photoErrors.length > 0 || p.uploading);
+  // 사진 버튼은 늘 보인다: 넣을 사진이 없어도 패널에서 바로 올릴 수 있게
+  const showPhotoBtn = isOn('photoUpload');
+  const fileInput = useRef<HTMLInputElement>(null);
   const [photoOpen, setPhotoOpen] = useState(false);
   const lastUnplaced = useRef(unplacedN);
   useEffect(() => {
@@ -78,6 +87,48 @@ export function ArticlePane(p: Props) {
     if (!showPhotoBtn) setPhotoOpen(false);
   }, [showPhotoBtn]);
   const textIds = article.blocks.filter((b) => !isImageBlock(b) && b.id).map((b) => b.id);
+
+  // 사진 끌어 놓기: 글 속 사진 블록을 다른 자리로, 사진 칸의 사진을 글 속 원하는 자리로.
+  // 놓을 자리는 마우스가 올라간 블록의 위쪽 절반이면 그 앞, 아래쪽 절반이면 그 뒤.
+  const drag = useRef<{ kind: 'block'; index: number } | { kind: 'photo'; id: string } | null>(null);
+  const [dropAt, setDropAt] = useState<number | null>(null);
+  const startDrag = (e: React.DragEvent, d: NonNullable<typeof drag.current>) => {
+    drag.current = d;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData(DRAG_TYPE, d.kind === 'block' ? String(d.index) : d.id);
+  };
+  const endDrag = () => {
+    drag.current = null;
+    setDropAt(null);
+  };
+  const slotOf = (e: React.DragEvent): number | null => {
+    const el = (e.target as Element).closest<HTMLElement>('[data-bi]');
+    if (!el) return article.blocks.length;
+    const i = Number(el.dataset.bi);
+    const r = el.getBoundingClientRect();
+    return e.clientY < r.top + r.height / 2 ? i : i + 1;
+  };
+  // 제자리(옮겨도 그대로인 자리)는 표시하지 않는다
+  const noop = (at: number) => drag.current?.kind === 'block' && (at === drag.current.index || at === drag.current.index + 1);
+  const onDragOver = (e: React.DragEvent) => {
+    if (!drag.current || p.busy) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const at = slotOf(e);
+    setDropAt(at === null || noop(at) ? null : at);
+  };
+  const onDrop = (e: React.DragEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    e.preventDefault();
+    const at = slotOf(e);
+    endDrag();
+    if (at === null || p.busy) return;
+    if (d.kind === 'block') p.onMoveBlockTo(d.index, at);
+    else p.onInsertPhotoAt(d.id, at);
+  };
+  const dropClass = (i: number) =>
+    dropAt === i ? styles.dropBefore : dropAt === article.blocks.length && i === article.blocks.length - 1 ? styles.dropAfter : undefined;
 
   return (
     <section aria-label={t('나의 글')} className={styles.left}>
@@ -105,12 +156,19 @@ export function ArticlePane(p: Props) {
               }}
             />
           ) : (
-            <div className={styles.blocks}>
+            <div
+              className={styles.blocks}
+              onDragOver={onDragOver}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropAt(null);
+              }}
+              onDrop={onDrop}
+            >
               {article.blocks.map((b, i) => {
                 if (isImageBlock(b))
                   return isOn('photoUpload') ? (
+                    <div key={b.id || `img-${i}`} data-bi={i} className={dropClass(i)}>
                     <PhotoBlock
-                      key={b.id || `img-${i}`}
                       block={b}
                       photos={p.photos}
                       onSwap={(from, to) => p.onSwapPhoto(b.id, from, to)}
@@ -119,15 +177,21 @@ export function ArticlePane(p: Props) {
                       flash={p.flashIds.includes(b.id)}
                       onMove={(dir) => p.onMoveBlock(b.id, dir)}
                       onRemove={(photoId) => p.onRemovePhoto(b.id, photoId)}
+                      onUnplace={(photoId) => p.onUnplacePhoto(b.id, photoId)}
+                      draggable={!p.busy}
+                      dragging={drag.current?.kind === 'block' && drag.current.index === i && dropAt !== null}
+                      onDragStart={(e) => startDrag(e, { kind: 'block', index: i })}
+                      onDragEnd={endDrag}
                     />
+                    </div>
                   ) : null;
                 if (!b.id) return null;
                 const k = textIds.indexOf(b.id);
                 const prevBlock = article.blocks[i - 1];
                 const mergeTarget = prevBlock && !isImageBlock(prevBlock) && prevBlock.id ? prevBlock : null;
                 return (
+                  <div key={b.id} data-bi={i} className={dropClass(i)}>
                   <Paragraph
-                    key={b.id}
                     text={b.text}
                     marks={p.freshMarks[b.id]}
                     editable={!p.busy}
@@ -146,6 +210,7 @@ export function ArticlePane(p: Props) {
                     onUp={k > 0 ? () => focusAt(textIds[k - 1], 'end') : undefined}
                     onDown={k < textIds.length - 1 ? () => focusAt(textIds[k + 1], 0) : undefined}
                   />
+                  </div>
                 );
               })}
             </div>
@@ -176,8 +241,29 @@ export function ArticlePane(p: Props) {
               onUpload={p.onUploadPhotos}
               onInsert={(id) => p.onInsertPhoto(id, selectedText ? selectedText.id : null)}
               onExclude={p.onExcludePhoto}
+              onDragPhoto={(e, id) => startDrag(e, { kind: 'photo', id })}
+              onDragEnd={endDrag}
             />
-            {p.uploading && waiting.length === 0 && <p className={styles.trayLabel}>{t('사진 올리는 중…')}</p>}
+            {waiting.length === 0 && !p.analyzing && p.photoErrors.length === 0 && (
+              <p className={styles.trayLabel}>
+                {p.uploading ? t('사진 올리는 중…') : p.photos.length > 0 ? t('올린 사진은 모두 글에 들어가 있어요') : t('아직 올린 사진이 없어요')}
+              </p>
+            )}
+            <button type="button" className={styles.linkBtn} disabled={p.uploading} onClick={() => fileInput.current?.click()}>
+              {p.uploading ? t('올리는 중…') : t('사진 올리기')}
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                if (files.length > 0) p.onUploadPhotos(files);
+                e.target.value = '';
+              }}
+            />
           </div>
         </section>
       )}
@@ -189,7 +275,7 @@ export function ArticlePane(p: Props) {
             className={photoOpen ? styles.photoToggleOn : styles.photoToggle}
             aria-expanded={photoOpen}
             aria-label={photoOpen ? t('사진 패널 닫기') : t('사진 패널 열기')}
-            title={photoOpen ? t('사진 패널 닫기') : t('아직 글에 없는 사진 보기')}
+            title={photoOpen ? t('사진 패널 닫기') : t('사진 넣기')}
             onClick={() => setPhotoOpen((o) => !o)}
           >
             <Icon name="image" size={17} strokeWidth={1.9} />

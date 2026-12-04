@@ -10,7 +10,8 @@ from PIL import Image, ImageFilter
 
 from server import photo_caption
 from server.app import app
-from server.photo_analysis import brightness, cluster, dhash, hamming, quality_flags, sharpness, similar
+from server.photo_analysis import (brightness, cluster, dhash, fingerprint, hamming, quality_flags, same_scene,
+                                   sharpness, similar)
 
 client = TestClient(app)
 
@@ -26,6 +27,43 @@ def test_dhash_same_scene_close_different_scene_far():
     a, b = pattern(1), pattern(1).filter(ImageFilter.GaussianBlur(1))
     assert hamming(dhash(a), dhash(b)) <= 10
     assert hamming(dhash(a), dhash(pattern(2))) > 10
+
+
+def scene(seed, size=(640, 480)) -> Image.Image:
+    """도형 몇 개가 놓인 부드러운 장면 (실제 사진처럼 큰 덩어리가 있는 구도)"""
+    from PIL import ImageDraw
+    rng = np.random.default_rng(seed)
+    img = Image.new("RGB", size, tuple(int(v) for v in rng.integers(60, 200, 3)))
+    d = ImageDraw.Draw(img)
+    for _ in range(6):
+        x, y, s = rng.integers(0, size[0]), rng.integers(0, size[1]), rng.integers(60, 220)
+        (d.ellipse if rng.random() < .5 else d.rectangle)([x, y, x + s, y + s * .8],
+                                                         fill=tuple(int(v) for v in rng.integers(0, 255, 3)))
+    return img.filter(ImageFilter.GaussianBlur(3))
+
+
+def thumb(img: Image.Image) -> str:
+    img = img.copy()
+    img.thumbnail((512, 512))
+    return fingerprint(img)
+
+
+def test_same_scene_catches_shifted_zoomed_and_brighter_shots():
+    from PIL import ImageEnhance
+    for seed in range(4):
+        base = scene(seed)
+        a = thumb(base.crop((40, 30, 600, 450)))
+        for variant in (base.crop((80, 55, 640, 475)),                                  # 옆으로 옮겨 찍음
+                        base.crop((68, 51, 572, 429)),                                  # 조금 당겨 찍음
+                        ImageEnhance.Brightness(base.crop((40, 30, 600, 450))).enhance(1.35)):   # 노출만 다름
+            assert same_scene(a, thumb(variant))
+        assert not same_scene(a, thumb(scene(seed + 100).crop((40, 30, 600, 450))))
+
+
+def test_same_scene_rejects_same_shape_different_color_and_reads_old_hashes():
+    green, blue = Image.new("RGB", (400, 300), (60, 140, 90)), Image.new("RGB", (400, 300), (60, 110, 180))
+    assert hamming(dhash(green), dhash(blue)) == 0 and not same_scene(fingerprint(green), fingerprint(blue))
+    assert same_scene(H1, H1b) and not same_scene(H1, H2)      # 예전 지문(dHash만)도 그대로 비교
 
 
 def test_sharpness_and_brightness():
