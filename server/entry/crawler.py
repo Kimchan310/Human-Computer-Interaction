@@ -3,7 +3,7 @@ import json
 import re
 import time
 
-from ..style_profile import POSTS_FOR_PROFILE, light_clean, strip_markers
+from ..style_profile import POSTS_FOR_PROFILE, _sentences, light_clean, strip_markers
 
 INVALID = '존재하지 않는 블로그 ID입니다. 블로그 ID를 확인한 후 다시 입력해 주세요.'
 INSUFFICIENT = '문체를 분석할 수 있는 블로그 글이 부족합니다. 원하는 기본 문체 프로필을 선택해 주세요.'
@@ -86,9 +86,14 @@ def fetch_public_posts(blog_id):
         raise EntryError('crawl_error', '게시글을 수집하지 못했어요. 잠시 후 다시 시도해 주세요.')
 
 
+# 문체를 분석하려면 수집한 글 전체에 이만큼의 문장이 있어야 한다. 모자라면 기본 문체 프로필 선택으로 넘어간다.
+MIN_SENTENCES = 30
+
+
 def sufficient_posts(posts):
-    # 운영 전 조정 가능한 보수적인 최소 기준: 텍스트 100자 이상인 글 2개, 총 500자.
-    usable = [p for p in posts if len(strip_markers(p['body']).strip()) >= 100]
-    if len(usable) < 2 or sum(len(strip_markers(p['body'])) for p in usable) < 500:
+    # 문장 수는 문체 지표와 같은 방식(style_profile._sentences)으로 센다. 문장이 하나도 없는 글(사진만 있는 글 등)은 뺀다.
+    counted = [(p, len(_sentences(strip_markers(p['body'])))) for p in posts]
+    usable = [p for p, n in counted if n > 0]
+    if sum(n for _, n in counted) < MIN_SENTENCES:
         raise EntryError('insufficient', INSUFFICIENT)
     return usable
