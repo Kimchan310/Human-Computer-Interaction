@@ -33,15 +33,38 @@ def identify_blog(html):
     return normalize_blog_id(match.group(1))
 
 
+class ListUnavailable(EntryError):
+    """목록 API가 postList 없이 resultCode 'E'를 준 경우. 공개 글이 0개인 블로그도 이렇게 응답한다."""
+
+
 def parse_post_list(text):
     try:
         data = json.loads(text.replace("\\'", "'"))
+        if isinstance(data, dict) and data.get('resultCode') == 'E' and 'postList' not in data:
+            raise ListUnavailable('crawl_error', '게시글 목록을 읽지 못했어요. 잠시 후 다시 시도해 주세요.')
         posts = data['postList']
         if not isinstance(posts, list) or any(not isinstance(p, dict) or not str(p.get('logNo', '')).isdigit() for p in posts):
             raise ValueError('unexpected posts')
         return list(dict.fromkeys(str(p['logNo']) for p in posts))
     except (ValueError, KeyError, TypeError):
         raise EntryError('crawl_error', '게시글 목록을 읽지 못했어요. 잠시 후 다시 시도해 주세요.')
+
+
+def parse_rss_log_nos(content):
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.fromstring(content)
+    except ET.ParseError:
+        raise EntryError('crawl_error', '게시글 목록을 읽지 못했어요. 잠시 후 다시 시도해 주세요.')
+    if root.find('channel') is None:
+        raise EntryError('crawl_error', '게시글 목록을 읽지 못했어요. 잠시 후 다시 시도해 주세요.')
+    numbers = []
+    for item in root.iter('item'):
+        link = item.findtext('link') or item.findtext('guid') or ''
+        m = re.search(r'blog\.naver\.com/[\w-]+/(\d+)', link) or re.search(r'logNo=(\d+)', link)
+        if m:
+            numbers.append(m.group(1))
+    return list(dict.fromkeys(numbers))
 
 
 def fetch_public_posts(blog_id):
@@ -61,7 +84,15 @@ def fetch_public_posts(blog_id):
                               params={'blogId': canonical_id, 'currentPage': 1, 'countPerPage': 30},
                               headers=HEADERS, timeout=15)
             res.raise_for_status()
-            numbers = parse_post_list(res.text)[:POSTS_FOR_PROFILE]
+            try:
+                numbers = parse_post_list(res.text)
+            except ListUnavailable:
+                # 공개 글이 없는 블로그도 'E'를 준다. RSS로 실제 공개 글 수를 확인한다
+                # (RSS가 0개면 글 부족, 있으면 그 글들을 쓰고, RSS도 실패하면 재시도 오류).
+                rss = session.get(f'https://rss.blog.naver.com/{canonical_id}.xml', headers=HEADERS, timeout=15)
+                rss.raise_for_status()
+                numbers = parse_rss_log_nos(rss.content)
+            numbers = numbers[:POSTS_FOR_PROFILE]
             posts = []
             for number in numbers:
                 url = f'https://blog.naver.com/{canonical_id}/{number}'
