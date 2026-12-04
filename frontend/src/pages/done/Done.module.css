@@ -28,6 +28,17 @@
 .wide { width: 100%; }
 .twoBtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
+/* [수정하러 가기]: 완성 글을 그 자리에서 고친다 */
+.editTitle, .editPara {
+  display: block; width: 100%; box-sizing: border-box; resize: none; overflow: hidden; font-family: inherit; letter-spacing: inherit; color: var(--ink);
+  border: 1px solid var(--line-input); border-radius: 12px; background: var(--bg); padding: 8px 12px; caret-color: var(--green);
+}
+.editTitle { margin-bottom: 10px; }
+.editPara { margin: 0; font-size: 17px; line-height: 1.85; white-space: pre-wrap; word-break: keep-all; }
+.editTitle:focus, .editPara:focus { outline: none; border-color: var(--green-focus); box-shadow: var(--ring); }
+.editNote { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-2); }
+.editError { margin: 0; font-size: 13px; color: var(--danger, #d33); }
+
 /* 네이버 블로그로 내보내기 (components/export/ExportPanel.tsx): 구분선 아래 한 묶음 */
 .panel { padding-top: 18px; border-top: 1px solid var(--line-input); display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
 .panel .panelTitle { font-size: 16px; }
